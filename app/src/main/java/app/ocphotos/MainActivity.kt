@@ -1,6 +1,8 @@
 package app.ocphotos
 
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -37,6 +39,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -85,6 +89,10 @@ import app.ocphotos.ui.timeline.TimelineScreen
 import app.ocphotos.ui.timeline.TimelineViewModel
 import app.ocphotos.ui.viewer.ViewerScreen
 import app.ocphotos.ui.viewer.ViewerViewModel
+import app.ocphotos.update.InstallPermissionDialog
+import app.ocphotos.update.UpdateDialog
+import app.ocphotos.update.UpdateMessage
+import app.ocphotos.update.UpdateViewModel
 import kotlinx.coroutines.launch
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
@@ -135,6 +143,14 @@ class MainActivity : ComponentActivity() {
     private val settingsViewModel: SettingsViewModel by viewModels {
         SettingsViewModel.factory(settingsStore)
     }
+    private val updateViewModel: UpdateViewModel by viewModels {
+        val container = (application as PhotosApplication).container
+        UpdateViewModel.factory(
+            container.updateRepository,
+            container.updateInstaller,
+            BuildConfig.VERSION_NAME,
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -175,6 +191,22 @@ class MainActivity : ComponentActivity() {
         val currentRoute = backStack?.destination?.route
         val isViewer = currentRoute?.startsWith("viewer") == true
         var confirmSignOut by remember { mutableStateOf(false) }
+        val updateState by updateViewModel.state.collectAsStateWithLifecycle()
+
+        // Announce a newer release on start (at most once a day) and report what an
+        // on-demand check found.
+        LaunchedEffect(Unit) { updateViewModel.checkOnStart() }
+        LaunchedEffect(updateState.message) {
+            val message = updateState.message ?: return@LaunchedEffect
+            val text = when (message) {
+                UpdateMessage.UpToDate -> getString(R.string.update_up_to_date)
+                is UpdateMessage.RateLimited -> getString(R.string.update_rate_limited)
+                UpdateMessage.CheckFailed -> getString(R.string.update_check_failed)
+                UpdateMessage.DownloadFailed -> getString(R.string.update_download_failed)
+            }
+            Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
+            updateViewModel.messageShown()
+        }
 
         ModalNavigationDrawer(
             drawerState = drawerState,
@@ -400,12 +432,15 @@ class MainActivity : ComponentActivity() {
                             settings = settings,
                             onTheme = settingsViewModel::setTheme,
                             onInterval = settingsViewModel::setSyncInterval,
-                        onLogout = {
-                            scope.launch {
-                                repository.logout()
-                                loginViewModel.reset()
-                            }
-                        },
+                            onLogout = {
+                                scope.launch {
+                                    repository.logout()
+                                    loginViewModel.reset()
+                                }
+                            },
+                            updateState = updateState,
+                            onCheckUpdates = updateViewModel::checkNow,
+                            onShowUpdate = updateViewModel::showAnnouncement,
                         )
                     }
                     composable(
@@ -433,6 +468,31 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onDismiss = { confirmSignOut = false },
+            )
+        }
+
+        if (updateState.update != null && !updateState.announced) {
+            UpdateDialog(
+                state = updateState,
+                onDownload = updateViewModel::download,
+                onInstall = updateViewModel::install,
+                onOpenRelease = { url ->
+                    runCatching {
+                        startActivity(
+                            Intent(Intent.ACTION_VIEW, url.toUri())
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                },
+                onLater = updateViewModel::dismissAnnouncement,
+                onSkip = updateViewModel::skip,
+                onCancelDownload = updateViewModel::cancelDownload,
+            )
+        }
+        if (updateState.needsInstallPermission) {
+            InstallPermissionDialog(
+                onAllow = updateViewModel::openInstallSettings,
+                onDismiss = updateViewModel::installPermissionHandled,
             )
         }
     }
