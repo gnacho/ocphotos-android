@@ -10,9 +10,18 @@ import app.ocphotos.data.session.DataStoreSessionStore
 import app.ocphotos.data.session.SessionStore
 import app.ocphotos.data.settings.DataStoreSettingsStore
 import app.ocphotos.data.settings.SettingsStore
+import app.ocphotos.update.ApkUpdateInstaller
+import app.ocphotos.update.DataStoreUpdateStore
+import app.ocphotos.update.GitHubReleases
+import app.ocphotos.update.GitHubUpdateRepository
+import app.ocphotos.update.UpdateInstaller
+import app.ocphotos.update.UpdateRepository
 import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 // Manual DI (no Hilt for the MVP): a single graph owned by the Application.
 class AppContainer(context: Context) {
@@ -56,4 +65,33 @@ class AppContainer(context: Context) {
             imageLoader.diskCache?.clear()
         },
     )
+
+    // The updater talks to GitHub only: no credentials, no interceptors of the photos API.
+    private val updateHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
+
+    val updateInstaller: UpdateInstaller by lazy {
+        ApkUpdateInstaller(appContext, updateHttpClient)
+    }
+
+    val updateRepository: UpdateRepository by lazy {
+        GitHubUpdateRepository(
+            fetchReleases = {
+                withContext(Dispatchers.IO) {
+                    GitHubReleases.fetch(updateHttpClient, UPDATE_OWNER, UPDATE_REPO)
+                }
+            },
+            store = DataStoreUpdateStore(appContext),
+        )
+    }
+
+    private companion object {
+        /** The repository the app's releases are published from. */
+        const val UPDATE_OWNER = "gnacho"
+        const val UPDATE_REPO = "ocphotos-android"
+    }
 }

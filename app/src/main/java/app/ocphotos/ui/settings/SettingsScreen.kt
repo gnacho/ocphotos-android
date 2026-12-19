@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import app.ocphotos.data.settings.AppSettings
 import app.ocphotos.data.settings.ThemeMode
 import app.ocphotos.ui.components.SignOutDialog
+import app.ocphotos.update.UpdateUiState
 import androidx.compose.ui.res.stringResource
 import app.ocphotos.R
 
@@ -34,6 +36,9 @@ fun SettingsScreen(
     onTheme: (ThemeMode) -> Unit,
     onInterval: (Int) -> Unit,
     onLogout: () -> Unit,
+    updateState: UpdateUiState,
+    onCheckUpdates: () -> Unit,
+    onShowUpdate: () -> Unit,
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
 
@@ -89,6 +94,14 @@ fun SettingsScreen(
             Spacer(Modifier.width(16.dp))
             Text(stringResource(R.string.nav_sign_out), color = MaterialTheme.colorScheme.error)
         }
+
+        HorizontalDivider(Modifier.padding(vertical = 16.dp))
+
+        UpdateRow(
+            state = updateState,
+            onCheck = onCheckUpdates,
+            onShowUpdate = onShowUpdate,
+        )
     }
 
     if (confirmSignOut) {
@@ -110,3 +123,44 @@ private fun themeLabel(mode: ThemeMode): String = stringResource(
         ThemeMode.DARK -> R.string.settings_theme_dark
     },
 )
+
+/**
+ * "Check for updates": asks GitHub when nothing is known, and reopens the announcement when a
+ * newer release was already found.
+ */
+@Composable
+private fun UpdateRow(state: UpdateUiState, onCheck: () -> Unit, onShowUpdate: () -> Unit) {
+    val release = state.update?.latest
+    val subtitle = when {
+        state.checking -> stringResource(R.string.update_checking)
+        state.ready != null -> stringResource(R.string.update_ready, state.ready)
+        release != null -> stringResource(R.string.update_available_row, release.version)
+        else -> null
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !state.checking) {
+                if (release != null) onShowUpdate() else onCheck()
+            }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Icon(
+            Icons.Outlined.FileDownload,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.update_check), style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
