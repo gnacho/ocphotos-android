@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ocphotos.data.local.AssetEntity
 import app.ocphotos.ui.components.AssetThumb
+import app.ocphotos.ui.components.StaleDataBanner
 import app.ocphotos.ui.components.StatusBox
 import app.ocphotos.util.TimeFormat
 import app.ocphotos.util.groupByDay
@@ -106,101 +107,113 @@ fun TimelineScreen(
     }
 
     var expandedYear by remember { mutableStateOf<Int?>(null) }
+    // Sync failures were only visible on an empty list, so a device stuck on a stale
+    // mirror showed an apparently healthy grid of unloadable photos (#33).
+    var errorDismissed by remember(syncError) { mutableStateOf(false) }
 
-    Row(Modifier.fillMaxSize()) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 110.dp),
-            state = gridState,
-            modifier = Modifier.weight(1f).fillMaxSize(),
-            contentPadding = PaddingValues(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            grouped.forEach { (_, list) ->
-                val first = list.first()
-                item(span = { GridItemSpan(maxLineSpan) }, key = "day-${first.takenAt}") {
-                    Text(
-                        text = TimeFormat.formatFullDate(first.takenAt),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                items(list, key = { it.id }) { asset ->
-                    Box(
-                        modifier = Modifier
-                            .aspectRatio(1f)
-                            .clickable { onOpen(asset.id) },
-                    ) {
-                        AssetThumb(asset = asset, modifier = Modifier.fillMaxSize())
-                        if (asset.favorite) {
-                            Icon(
-                                Icons.Filled.Favorite,
-                                contentDescription = stringResource(R.string.cd_favorite),
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.align(Alignment.TopEnd).padding(2.dp),
-                            )
-                        }
-                        if (asset.mediaType == "video") {
-                            Icon(
-                                Icons.Filled.PlayArrow,
-                                contentDescription = stringResource(R.string.cd_video),
-                                tint = Color.White,
-                                modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp),
-                            )
+    Column(Modifier.fillMaxSize()) {
+        if (syncError != null && !errorDismissed) {
+            StaleDataBanner(
+                error = syncError,
+                onRetry = onSync,
+                onDismiss = { errorDismissed = true },
+            )
+        }
+        Row(Modifier.fillMaxSize()) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 110.dp),
+                state = gridState,
+                modifier = Modifier.weight(1f).fillMaxSize(),
+                contentPadding = PaddingValues(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                grouped.forEach { (_, list) ->
+                    val first = list.first()
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "day-${first.takenAt}") {
+                        Text(
+                            text = TimeFormat.formatFullDate(first.takenAt),
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    items(list, key = { it.id }) { asset ->
+                        Box(
+                            modifier = Modifier
+                                .aspectRatio(1f)
+                                .clickable { onOpen(asset.id) },
+                        ) {
+                            AssetThumb(asset = asset, modifier = Modifier.fillMaxSize())
+                            if (asset.favorite) {
+                                Icon(
+                                    Icons.Filled.Favorite,
+                                    contentDescription = stringResource(R.string.cd_favorite),
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(2.dp),
+                                )
+                            }
+                            if (asset.mediaType == "video") {
+                                Icon(
+                                    Icons.Filled.PlayArrow,
+                                    contentDescription = stringResource(R.string.cd_video),
+                                    tint = Color.White,
+                                    modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Rewind scrubber: years expand to months; both jump the grid to the first
-        // day header of that year/month.
-        Column(
-            modifier = Modifier
-                .width(56.dp)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            scrubberYears.forEach { yearRef ->
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clickable {
-                            scope.launch { gridState.scrollToItem(yearRef.itemIndex) }
-                            expandedYear = if (expandedYear == yearRef.year) null else yearRef.year
-                        },
-                ) {
-                    Text(
-                        text = yearRef.year.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                if (expandedYear == yearRef.year) {
-                    yearRef.months.forEach { monthRef ->
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp)
-                                .clickable {
-                                    scope.launch { gridState.scrollToItem(monthRef.itemIndex) }
-                                },
-                        ) {
-                            Text(
-                                text = TimeFormat.monthShortName(monthRef.month),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                textAlign = TextAlign.Center,
-                            )
+            // Rewind scrubber: years expand to months; both jump the grid to the first
+            // day header of that year/month.
+            Column(
+                modifier = Modifier
+                    .width(56.dp)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                scrubberYears.forEach { yearRef ->
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clickable {
+                                scope.launch { gridState.scrollToItem(yearRef.itemIndex) }
+                                expandedYear = if (expandedYear == yearRef.year) null else yearRef.year
+                            },
+                    ) {
+                        Text(
+                            text = yearRef.year.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    if (expandedYear == yearRef.year) {
+                        yearRef.months.forEach { monthRef ->
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(40.dp)
+                                    .clickable {
+                                        scope.launch { gridState.scrollToItem(monthRef.itemIndex) }
+                                    },
+                            ) {
+                                Text(
+                                    text = TimeFormat.monthShortName(monthRef.month),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
                     }
                 }

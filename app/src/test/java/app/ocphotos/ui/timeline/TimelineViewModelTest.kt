@@ -29,4 +29,41 @@ class TimelineViewModelTest {
         assertEquals(false, vm.syncing.value)
         Dispatchers.resetMain()
     }
+
+    // #33: the stale-data banner must not outlive the problem. A sync that succeeds
+    // outside this view model (the periodic worker, a manual rebuild) has to clear it.
+    @Test
+    fun `a sync that succeeds elsewhere clears the stale warning`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi().apply { failAssets = true }
+        val repo = buildRepository(api)
+        val vm = TimelineViewModel(repo)
+
+        advanceUntilIdle()
+        assertEquals(UiError(R.string.error_generic), vm.syncError.value)
+
+        // The background worker goes through the same repository entry point.
+        api.failAssets = false
+        repo.sync()
+        advanceUntilIdle()
+
+        assertEquals(null, vm.syncError.value)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `the error survives until something actually succeeds`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi().apply { failAssets = true }
+        val repo = buildRepository(api)
+        val vm = TimelineViewModel(repo)
+
+        advanceUntilIdle()
+        vm.sync()
+        advanceUntilIdle()
+
+        // Still failing: hiding the warning here would be the original bug again.
+        assertEquals(UiError(R.string.error_generic), vm.syncError.value)
+        Dispatchers.resetMain()
+    }
 }

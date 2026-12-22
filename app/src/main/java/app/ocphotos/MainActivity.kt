@@ -371,6 +371,7 @@ class MainActivity : ComponentActivity() {
                             error = error,
                             emptyLabel = R.string.empty_tag_photos,
                             onOpen = { navController.navigate("viewer/$it") },
+                            onRetry = vm::reload,
                         )
                     }
                     composable("albums") {
@@ -402,6 +403,7 @@ class MainActivity : ComponentActivity() {
                             error = error,
                             emptyLabel = R.string.empty_album,
                             onOpen = { navController.navigate("viewer/$it") },
+                            onRetry = vm::reload,
                         )
                     }
                     composable("folders") {
@@ -438,6 +440,7 @@ class MainActivity : ComponentActivity() {
                                     loginViewModel.reset()
                                 }
                             },
+                            onRebuildLibrary = { scope.launch { runCatching { repository.resetLocalMirror() } } },
                             updateState = updateState,
                             onCheckUpdates = updateViewModel::checkNow,
                             onShowUpdate = updateViewModel::showAnnouncement,
