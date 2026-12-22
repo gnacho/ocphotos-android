@@ -20,7 +20,9 @@ class SyncWorker(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Result.retry()
+            // Rejected credentials cannot be retried into working; looping only burns
+            // battery and backoff until the user signs in again (#35).
+            if (app.container.repository.unauthorized.value) Result.success() else Result.retry()
         }
     }
 }

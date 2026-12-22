@@ -31,6 +31,7 @@
     <string name="action_rename">Rename</string>
     <string name="action_rescan">Rescan</string>
     <string name="action_retry">Retry</string>
+    <string name="action_sign_in_again">Sign in</string>
     <string name="action_dismiss">Dismiss</string>
     <string name="action_search">Search</string>
 
@@ -126,6 +127,7 @@
     <string name="error_server">Server error (HTTP %1$s)</string>
     <string name="error_network">Network error</string>
     <string name="error_generic">Something went wrong</string>
+    <string name="error_unauthorized">The server rejected your credentials. Sign in again.</string>
 
     <!-- Relative time -->
     <string name="relative_now">now</string>

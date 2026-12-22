@@ -60,6 +60,8 @@ fun TimelineScreen(
     onToggleFavorite: (AssetEntity) -> Unit,
     onSync: () -> Unit,
     onRescan: () -> Unit,
+    sessionExpired: Boolean = false,
+    onSignIn: () -> Unit = {},
 ) {
     val grouped = remember(assets) { groupByDay(assets) }
 
@@ -115,8 +117,10 @@ fun TimelineScreen(
         if (syncError != null && !errorDismissed) {
             StaleDataBanner(
                 error = syncError,
-                onRetry = onSync,
+                // Retrying a rejected credential can only fail again (#35).
+                onRetry = if (sessionExpired) onSignIn else onSync,
                 onDismiss = { errorDismissed = true },
+                retryLabel = if (sessionExpired) R.string.action_sign_in_again else R.string.action_retry,
             )
         }
         Row(Modifier.fillMaxSize()) {

@@ -34,7 +34,11 @@ import app.ocphotos.data.session.Session
 import app.ocphotos.data.session.SessionStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.HttpException
+import retrofit2.Response
 
 class FakeAssetDao : AssetDao {
     val items = LinkedHashMap<Long, AssetEntity>()
@@ -127,6 +131,10 @@ class FakePhotosApi : PhotosApi {
     var failStats = false
     var failAssets = false
 
+    // When set, assets() fails with this HTTP status instead of a generic error. Used to
+    // cover the 401 path, where the credentials are rejected rather than the server broken.
+    var failAssetsWithStatus: Int? = null
+
     // Hook invoked at the start of assets() for instrumentation in tests.
     var onAssets: suspend () -> Unit = {}
 
@@ -153,6 +161,7 @@ class FakePhotosApi : PhotosApi {
         q: String?,
     ): AssetsResponse {
         onAssets()
+        failAssetsWithStatus?.let { throw httpError(it) }
         if (failAssets) throw RuntimeException("boom")
         var result = all.toList()
         if (beforeTaken != null && beforeId != null) {
@@ -238,6 +247,10 @@ fun buildRepository(
     repo.bind(Session("https://test.example.com", "user", "token"))
     return repo
 }
+
+fun httpError(status: Int): HttpException = HttpException(
+    Response.error<Any>(status, "".toResponseBody("application/json".toMediaType())),
+)
 
 fun assetDto(id: Long, takenAt: Long, favorite: Boolean = false, archived: Boolean = false): AssetDto =
     AssetDto(

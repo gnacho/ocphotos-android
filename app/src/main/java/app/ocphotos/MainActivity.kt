@@ -298,6 +298,7 @@ class MainActivity : ComponentActivity() {
                         val assets by vm.assets.collectAsStateWithLifecycle()
                         val syncing by vm.syncing.collectAsStateWithLifecycle()
                         val syncError by vm.syncError.collectAsStateWithLifecycle()
+                        val sessionExpired by vm.sessionExpired.collectAsStateWithLifecycle()
                         TimelineScreen(
                             assets = assets,
                             syncing = syncing,
@@ -306,6 +307,13 @@ class MainActivity : ComponentActivity() {
                             onToggleFavorite = vm::toggleFavorite,
                             onSync = vm::sync,
                             onRescan = vm::rescan,
+                            sessionExpired = sessionExpired,
+                            onSignIn = {
+                                scope.launch {
+                                    repository.logout()
+                                    loginViewModel.reset()
+                                }
+                            },
                         )
                     }
                     composable("memories") {
