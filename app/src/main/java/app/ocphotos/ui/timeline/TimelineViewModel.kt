@@ -27,6 +27,9 @@ class TimelineViewModel(private val repository: PhotosRepository) : ViewModel() 
     private val _syncError = MutableStateFlow<UiError?>(null)
     val syncError: StateFlow<UiError?> = _syncError.asStateFlow()
 
+    // Drives the banner action: a rejected session needs a new sign-in, not a retry (#35).
+    val sessionExpired: StateFlow<Boolean> = repository.unauthorized
+
     init {
         sync()
         // A sync that succeeds elsewhere (the periodic worker, a manual rebuild) must take

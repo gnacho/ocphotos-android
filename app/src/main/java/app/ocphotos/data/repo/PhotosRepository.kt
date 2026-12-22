@@ -22,6 +22,7 @@ import app.ocphotos.data.remote.dto.TagDto
 import app.ocphotos.data.session.Session
 import app.ocphotos.data.session.SessionStore
 import app.ocphotos.sync.SyncEngine
+import app.ocphotos.util.isUnauthorized
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +58,9 @@ class PhotosRepository(
     // Bind the current session to a Retrofit client + image credentials. Called on
     // login, logout and app start (collected from the session flow).
     fun bind(session: Session?) {
+        // New credentials deserve a clean verdict: the previous rejection says nothing
+        // about whether these ones work.
+        _unauthorized.value = false
         if (session == null) {
             api = null
             _serverOrigin.value = null
@@ -103,19 +107,32 @@ class PhotosRepository(
     private val _syncGeneration = MutableStateFlow(0L)
     val syncGeneration: StateFlow<Long> = _syncGeneration.asStateFlow()
 
-    suspend fun sync(): Int = syncMutex.withLock {
-        SyncEngine(requireApi(), assetDao, albumDao).fullSync().also { _syncGeneration.value++ }
+    // True once the server rejects the stored credentials. Retrying a 401 can only fail
+    // again, so the worker must stop looping and the UI must offer a new sign-in (#35).
+    private val _unauthorized = MutableStateFlow(false)
+    val unauthorized: StateFlow<Boolean> = _unauthorized.asStateFlow()
+
+    suspend fun sync(): Int = syncMutex.withLock { runSync() }
+
+    private suspend fun runSync(clearFirst: Boolean = false): Int = try {
+        if (clearFirst) {
+            assetDao.clear()
+            albumDao.clear()
+        }
+        SyncEngine(requireApi(), assetDao, albumDao).fullSync().also {
+            _syncGeneration.value++
+            _unauthorized.value = false
+        }
+    } catch (e: Throwable) {
+        if (isUnauthorized(e)) _unauthorized.value = true
+        throw e
     }
 
     // Drops the local mirror and rebuilds it from the server. Needed when the server
     // library was reindexed and the cached ids no longer exist (#33): without this the
     // timeline keeps showing rows whose thumbnails all answer 404, and the only way out
     // was signing out and back in.
-    suspend fun resetLocalMirror(): Int = syncMutex.withLock {
-        assetDao.clear()
-        albumDao.clear()
-        SyncEngine(requireApi(), assetDao, albumDao).fullSync().also { _syncGeneration.value++ }
-    }
+    suspend fun resetLocalMirror(): Int = syncMutex.withLock { runSync(clearFirst = true) }
 
     // ---- Stats ----
     suspend fun stats(): StatsResponse = requireApi().stats()

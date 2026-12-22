@@ -29,6 +29,7 @@
     <string name="action_rename">Renombrar</string>
     <string name="action_rescan">Reescanear</string>
     <string name="action_retry">Reintentar</string>
+    <string name="action_sign_in_again">Iniciar sesión</string>
     <string name="action_dismiss">Descartar</string>
     <string name="action_search">Buscar</string>
 
@@ -124,6 +125,7 @@
     <string name="error_server">Error del servidor (HTTP %1$s)</string>
     <string name="error_network">Error de red</string>
     <string name="error_generic">Algo ha ido mal</string>
+    <string name="error_unauthorized">El servidor ha rechazado tus credenciales. Inicia sesión de nuevo.</string>
 
     <!-- Tiempo relativo -->
     <string name="relative_now">ahora</string>

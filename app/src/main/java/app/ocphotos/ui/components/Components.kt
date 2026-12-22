@@ -104,6 +104,7 @@ fun StaleDataBanner(
     onRetry: (() -> Unit)? = null,
     onDismiss: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    @StringRes retryLabel: Int = R.string.action_retry,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
@@ -125,7 +126,7 @@ fun StaleDataBanner(
                 )
             }
             if (onRetry != null) {
-                TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+                TextButton(onClick = onRetry) { Text(stringResource(retryLabel)) }
             }
             if (onDismiss != null) {
                 IconButton(onClick = onDismiss) {
