@@ -166,6 +166,9 @@
     <string name="update_downloading">Descargando… %1$d%%</string>
     <string name="update_ready">Versión %1$s lista para instalar</string>
     <string name="update_up_to_date">Ya tienes la última versión</string>
+    <string name="about_title">Acerca de</string>
+    <string name="about_version">ocphotos %1$s (compilación %2$d)</string>
+    <string name="about_copied">Versión copiada</string>
     <string name="update_check_failed">No se pudo conectar con GitHub</string>
     <string name="update_rate_limited">GitHub no acepta comprobaciones ahora mismo; inténtalo más tarde</string>
     <string name="update_download_failed">La descarga falló</string>
