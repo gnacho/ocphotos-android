@@ -33,7 +33,16 @@ class LoadAssetsViewModel(
     val error: StateFlow<UiError?> = _error.asStateFlow()
 
     init {
+        reload()
+    }
+
+    // Exposed so a failed refresh can be retried from the stale-data banner (#33):
+    // keeping the previously loaded items on screen is only honest if the user can
+    // also ask for them to be refreshed again.
+    fun reload() {
         viewModelScope.launch {
+            _loading.value = true
+            _error.value = null
             try {
                 _assets.value = load()
             } catch (e: CancellationException) {

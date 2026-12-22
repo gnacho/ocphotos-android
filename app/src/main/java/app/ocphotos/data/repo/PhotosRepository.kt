@@ -97,8 +97,24 @@ class PhotosRepository(
     // ---- Sync ----
     private val syncMutex = Mutex()
 
+    // Counter bumped on every successful sync, whoever ran it. The background worker and
+    // the timeline used to keep separate state, so a failure shown on screen survived a
+    // later recovery in the background and claimed stale data that was no longer stale (#33).
+    private val _syncGeneration = MutableStateFlow(0L)
+    val syncGeneration: StateFlow<Long> = _syncGeneration.asStateFlow()
+
     suspend fun sync(): Int = syncMutex.withLock {
-        SyncEngine(requireApi(), assetDao, albumDao).fullSync()
+        SyncEngine(requireApi(), assetDao, albumDao).fullSync().also { _syncGeneration.value++ }
+    }
+
+    // Drops the local mirror and rebuilds it from the server. Needed when the server
+    // library was reindexed and the cached ids no longer exist (#33): without this the
+    // timeline keeps showing rows whose thumbnails all answer 404, and the only way out
+    // was signing out and back in.
+    suspend fun resetLocalMirror(): Int = syncMutex.withLock {
+        assetDao.clear()
+        albumDao.clear()
+        SyncEngine(requireApi(), assetDao, albumDao).fullSync().also { _syncGeneration.value++ }
     }
 
     // ---- Stats ----

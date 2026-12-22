@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -36,6 +37,7 @@ fun SettingsScreen(
     onTheme: (ThemeMode) -> Unit,
     onInterval: (Int) -> Unit,
     onLogout: () -> Unit,
+    onRebuildLibrary: () -> Unit,
     updateState: UpdateUiState,
     onCheckUpdates: () -> Unit,
     onShowUpdate: () -> Unit,
@@ -73,6 +75,32 @@ fun SettingsScreen(
                     onClick = { onInterval(minutes) },
                 )
                 Text(stringResource(R.string.settings_minutes, minutes))
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onRebuildLibrary() }
+                .padding(vertical = 12.dp),
+        ) {
+            Icon(
+                Icons.Filled.Refresh,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.settings_rebuild_library),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    stringResource(R.string.settings_rebuild_library_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 

@@ -30,6 +30,8 @@
     <string name="action_remove">Remove</string>
     <string name="action_rename">Rename</string>
     <string name="action_rescan">Rescan</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_dismiss">Dismiss</string>
     <string name="action_search">Search</string>
 
     <!-- Login -->
@@ -62,6 +64,8 @@
     <!-- Badges -->
     <string name="cd_video">Video</string>
     <string name="cd_favorite">Favorite</string>
+    <string name="cd_thumb_failed">Thumbnail unavailable</string>
+    <string name="sync_stale_title">Showing saved photos: couldn\'t refresh</string>
 
     <!-- Albums -->
     <string name="albums_new">Album</string>
@@ -76,6 +80,8 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_sync_interval">Sync interval</string>
+    <string name="settings_rebuild_library">Rebuild local library</string>
+    <string name="settings_rebuild_library_desc">Clears the saved copy and downloads the list again. Use it if photos show up blank.</string>
     <string name="settings_minutes">%1$d min</string>
     <string name="settings_account">Account</string>
 

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import app.ocphotos.util.UiError
@@ -28,6 +29,11 @@ class TimelineViewModel(private val repository: PhotosRepository) : ViewModel() 
 
     init {
         sync()
+        // A sync that succeeds elsewhere (the periodic worker, a manual rebuild) must take
+        // the stale-data warning down: otherwise the banner outlives the problem (#33).
+        viewModelScope.launch {
+            repository.syncGeneration.drop(1).collect { _syncError.value = null }
+        }
     }
 
     fun sync() {

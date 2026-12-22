@@ -28,6 +28,8 @@
     <string name="action_remove">Quitar</string>
     <string name="action_rename">Renombrar</string>
     <string name="action_rescan">Reescanear</string>
+    <string name="action_retry">Reintentar</string>
+    <string name="action_dismiss">Descartar</string>
     <string name="action_search">Buscar</string>
 
     <!-- Login -->
@@ -60,6 +62,8 @@
     <!-- Distintivos -->
     <string name="cd_video">Vídeo</string>
     <string name="cd_favorite">Favorito</string>
+    <string name="cd_thumb_failed">Miniatura no disponible</string>
+    <string name="sync_stale_title">Mostrando fotos guardadas: no se pudo actualizar</string>
 
     <!-- Álbumes -->
     <string name="albums_new">Álbum</string>
@@ -74,6 +78,8 @@
     <string name="settings_theme_light">Claro</string>
     <string name="settings_theme_dark">Oscuro</string>
     <string name="settings_sync_interval">Intervalo de sincronización</string>
+    <string name="settings_rebuild_library">Reconstruir la biblioteca local</string>
+    <string name="settings_rebuild_library_desc">Borra la copia guardada y vuelve a descargar la lista. Úsalo si las fotos salen en blanco.</string>
     <string name="settings_minutes">%1$d min</string>
     <string name="settings_account">Cuenta</string>
 
