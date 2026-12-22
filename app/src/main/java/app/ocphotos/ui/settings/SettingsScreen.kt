@@ -4,13 +4,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
+import app.ocphotos.BuildConfig
 import app.ocphotos.data.settings.AppSettings
 import app.ocphotos.data.settings.ThemeMode
 import app.ocphotos.ui.components.SignOutDialog
@@ -44,7 +53,14 @@ fun SettingsScreen(
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
 
-    Column(Modifier.padding(16.dp)) {
+    // Without this the screen simply clips: the content is taller than a phone and the
+    // rows below the fold, "Check for updates" among them, were unreachable (#38).
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+    ) {
         Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.titleMedium)
         ThemeMode.entries.forEach { mode ->
             Row(
@@ -130,6 +146,8 @@ fun SettingsScreen(
             onCheck = onCheckUpdates,
             onShowUpdate = onShowUpdate,
         )
+
+        AboutRow()
     }
 
     if (confirmSignOut) {
@@ -140,6 +158,43 @@ fun SettingsScreen(
             },
             onDismiss = { confirmSignOut = false },
         )
+    }
+}
+
+/**
+ * Which build is actually installed. Diagnosing "did the fix reach your phone?" was pure
+ * guesswork without it (#36), so the value comes straight from BuildConfig and is copied
+ * to the clipboard on tap, ready to paste into a bug report.
+ */
+@Composable
+private fun AboutRow() {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val version = stringResource(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                clipboard.setText(AnnotatedString(version))
+                Toast.makeText(context, R.string.about_copied, Toast.LENGTH_SHORT).show()
+            }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Icon(
+            Icons.Outlined.Info,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.about_title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                version,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
