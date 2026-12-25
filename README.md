@@ -1,5 +1,12 @@
 # ocphotos-android
 
+<p align="center">
+  <a href="README.md">English</a> |
+  <a href="README.es.md">Español</a>
+</p>
+
+![release](https://img.shields.io/github/v/release/gnacho/ocphotos-android)
+
 Native Android client for [ocphotos](https://github.com/gnacho/ocphotos), a
 Memories-style photo app for [OpenCloud](https://opencloud.eu). It talks the
 ocphotos REST API served by [ocapps](https://github.com/gnacho/ocapps) under
@@ -9,9 +16,29 @@ Kotlin + Jetpack Compose + MVVM. Not a fork of any Nextcloud client: it is a
 clean implementation against the ocphotos API (the `nextcloud/memories` app is
 only a functional reference).
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-timeline-en-dark.jpg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/screenshot-timeline-en-light.jpg">
+    <img alt="Photo timeline grouped by day, with a year scrubber" src="assets/screenshot-timeline-en-light.jpg" width="240">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-info-en-dark.jpg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/screenshot-info-en-light.jpg">
+    <img alt="Photo details: date, camera, lens and exposure" src="assets/screenshot-info-en-light.jpg" width="240">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-map-en-dark.jpg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/screenshot-map-en-light.jpg">
+    <img alt="Map of Spain and Portugal with photo pins and the photos taken in Ronda" src="assets/screenshot-map-en-light.jpg" width="240">
+  </picture>
+</p>
+
+<p align="center"><sub>Taken on an emulator against a mock server with made-up data. They follow your light or dark theme.</sub></p>
+
 ## Install
 
-Android 8 or later.
+Android 10 or later.
 
 - **F-Droid client** (F-Droid, Droid-ify, Neo Store...): add the repository of
   the cloudless.club apps, `https://fdroid.cloudless.club/repo`, with the
@@ -35,6 +62,7 @@ other without reinstalling.
 - Favorites, Archive, Tags, Albums, Folders, Duplicates
 - Local cache (Room) and periodic sync (WorkManager)
 - Light / dark theme, configurable sync interval
+- English and Spanish
 
 ## Build
 
@@ -58,4 +86,4 @@ WorkManager. `compileSdk 37`, `minSdk 29`.
 
 ## License
 
-AGPL-3.0, see `LICENSE`.
+AGPL-3.0. See [LICENSE](LICENSE).
