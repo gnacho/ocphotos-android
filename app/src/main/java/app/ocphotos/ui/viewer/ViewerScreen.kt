@@ -1,5 +1,6 @@
 package app.ocphotos.ui.viewer
 
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -56,8 +59,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -92,6 +97,24 @@ fun ViewerScreen(
     var offset by remember { mutableStateOf(Offset.Zero) }
     var savedPath by remember { mutableStateOf<String?>(null) }
     var downloadError by remember { mutableStateOf<app.ocphotos.util.UiError?>(null) }
+
+    // The viewer is black whatever the theme: light system bar icons while it
+    // is open, and whatever was there before once it closes.
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = (view.context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val lightStatus = controller?.isAppearanceLightStatusBars
+        val lightNav = controller?.isAppearanceLightNavigationBars
+        controller?.isAppearanceLightStatusBars = false
+        controller?.isAppearanceLightNavigationBars = false
+        onDispose {
+            if (controller != null && lightStatus != null && lightNav != null) {
+                controller.isAppearanceLightStatusBars = lightStatus
+                controller.isAppearanceLightNavigationBars = lightNav
+            }
+        }
+    }
 
     if (assets.isEmpty()) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
@@ -159,6 +182,7 @@ fun ViewerScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color.Black.copy(alpha = 0.6f))
+                .statusBarsPadding()
                 .padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -179,6 +203,7 @@ fun ViewerScreen(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(Color.Black.copy(alpha = 0.6f))
+                .navigationBarsPadding()
                 .padding(4.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
@@ -224,6 +249,7 @@ fun ViewerScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .padding(bottom = 56.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -252,7 +278,7 @@ fun ViewerScreen(
 
         SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 104.dp),
         )
     }
 
