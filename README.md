@@ -9,6 +9,21 @@ Kotlin + Jetpack Compose + MVVM. Not a fork of any Nextcloud client: it is a
 clean implementation against the ocphotos API (the `nextcloud/memories` app is
 only a functional reference).
 
+## Install
+
+Android 8 or later.
+
+- **F-Droid client** (F-Droid, Droid-ify, Neo Store...): add the repository of
+  the cloudless.club apps, `https://fdroid.cloudless.club/repo`, with the
+  fingerprint `A48781F4D34B36BD22F64093BEFD5AA184047E42388758EFD7167FD224176F4A`,
+  or open [this link](fdroidrepos://fdroid.cloudless.club/repo?fingerprint=a48781f4d34b36bd22f64093befd5aa184047e42388758efd7167fd224176f4a)
+  on the phone. It is maintained in
+  [gnacho/cloudless-fdroid](https://github.com/gnacho/cloudless-fdroid).
+- **APK**: download it from [the latest release](../../releases/latest).
+
+Both are the same APK signed with the same key, so you can move from one to the
+other without reinstalling.
+
 ## Features
 
 - Timeline grouped by day/month with authenticated thumbnails
