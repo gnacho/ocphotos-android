@@ -126,7 +126,13 @@ fun MemoriesScreen(
                         contentScale = ContentScale.Crop,
                     )
                     Text(
-                        text = stringResource(R.string.memories_on_this_day_scope, hero?.scope ?: ""),
+                        text = stringResource(
+                            when (hero?.scope) {
+                                "month" -> R.string.memories_this_month
+                                "oldest" -> R.string.memories_oldest
+                                else -> R.string.memories_on_this_day
+                            },
+                        ),
                         color = Color.White,
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier
