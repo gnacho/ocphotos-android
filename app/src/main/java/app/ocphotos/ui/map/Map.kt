@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
@@ -130,6 +131,9 @@ fun MapScreen(
     DisposableEffect(Unit) {
         onDispose { mapView.onDetach() }
     }
+    // Frame the places once, when they first arrive: the update block runs on
+    // every recomposition and must not undo the user's panning and zooming.
+    val framed = remember { booleanArrayOf(false) }
 
     if (loading && places.isEmpty()) {
         StatusBox(loading = true, error = null, empty = false)
@@ -158,8 +162,19 @@ fun MapScreen(
                     }
                     mv.overlays.add(marker)
                 }
-                if (places.isNotEmpty()) {
-                    mv.controller.setZoom(5.0)
+                if (places.isNotEmpty() && !framed[0]) {
+                    framed[0] = true
+                    val points = places.map { GeoPoint(it.lat, it.lon) }
+                    val frame = {
+                        val box = BoundingBox.fromGeoPoints(points)
+                        if (box.latitudeSpan < 1e-4 && box.longitudeSpanWithDateLine < 1e-4) {
+                            mv.controller.setZoom(15.0)
+                            mv.controller.setCenter(box.centerWithDateLine)
+                        } else {
+                            mv.zoomToBoundingBox(box.increaseByScale(1.3f), false)
+                        }
+                    }
+                    if (mv.isLayoutOccurred) frame() else mv.addOnFirstLayoutListener { _, _, _, _, _ -> frame() }
                 }
                 mv.invalidate()
             },
