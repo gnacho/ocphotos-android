@@ -116,7 +116,8 @@
 
     <!-- Recuerdos -->
     <string name="memories_on_this_day">Tal día como hoy</string>
-    <string name="memories_on_this_day_scope">Tal día como hoy · %1$s</string>
+    <string name="memories_this_month">Este mes en otros años</string>
+    <string name="memories_oldest">De tus fotos más antiguas</string>
 
     <!-- Errores -->
     <string name="error_unknown_host">No se pudo resolver el servidor</string>

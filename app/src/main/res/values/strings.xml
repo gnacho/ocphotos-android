@@ -118,7 +118,8 @@
 
     <!-- Memories -->
     <string name="memories_on_this_day">On this day</string>
-    <string name="memories_on_this_day_scope">On this day · %1$s</string>
+    <string name="memories_this_month">This month in past years</string>
+    <string name="memories_oldest">From your oldest photos</string>
 
     <!-- Errors -->
     <string name="error_unknown_host">Can\'t resolve the server</string>
