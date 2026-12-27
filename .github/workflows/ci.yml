@@ -10,6 +10,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changelog:
+    name: Changelog covers the current version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # El fichero se quedo en 0.2.2 mientras la app publicaba 0.2.19 (#55). Un
+      # CHANGELOG que nadie comprueba se pudre, asi que se comprueba.
+      - name: The version in build.gradle.kts has an entry
+        run: |
+          version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+          if [ -z "$version" ]; then
+            echo "no se pudo leer versionName de app/build.gradle.kts" >&2
+            exit 1
+          fi
+          if ! grep -qE "^## $(printf '%s' "$version" | sed 's/\./\\./g') " CHANGELOG.md; then
+            echo "CHANGELOG.md no tiene entrada para $version" >&2
+            echo "se espera una linea que empiece por: ## $version (AAAA-MM-DD)" >&2
+            exit 1
+          fi
+          echo "CHANGELOG.md cubre $version"
+
   build:
     runs-on: ubuntu-latest
     steps:
