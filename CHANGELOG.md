@@ -1,5 +1,18 @@
 # Changelog
 
+0.2.3 through 0.2.18 were cut without touching this file. Rather than reconstruct
+sixteen entries after the fact, their notes are left where they were written at cut
+time, on [the GitHub release of each tag](https://github.com/gnacho/ocphotos-android/releases).
+From 0.2.19 on, CI refuses a build whose version has no entry here.
+
+## 0.2.19 (2026-12-27)
+
+- The release APK no longer carries Google's dependency metadata, an encrypted blob
+  in the signing block that only Google Play can read. Measured on the published
+  0.2.18 APK it was 9950 bytes under id `0x504b4453`; this build carries the v2
+  signature and padding, nothing else (#52).
+- README screenshots refreshed (#51).
+
 ## 0.2.2 (2026-11-09)
 
 - Fix the real cause of the release login error: the ProGuard rules kept
