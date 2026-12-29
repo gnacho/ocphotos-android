@@ -1,5 +1,8 @@
 package app.ocphotos.ui.login
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -16,14 +19,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import app.ocphotos.R
 import app.ocphotos.ui.components.asText
+import app.ocphotos.ui.needsLocalNetworkPermission
 
 @Composable
 fun LoginScreen(
@@ -33,6 +42,22 @@ fun LoginScreen(
     onTokenChange: (String) -> Unit,
     onLogin: () -> Unit,
 ) {
+    val context = LocalContext.current
+    var localNetworkDenied by remember { mutableStateOf(false) }
+    val localNetworkLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        localNetworkDenied = !granted
+        if (granted) onLogin()
+    }
+    fun submit() {
+        if (needsLocalNetworkPermission(context)) {
+            localNetworkLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        } else {
+            localNetworkDenied = false
+            onLogin()
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -75,6 +100,14 @@ fun LoginScreen(
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
         )
+        if (localNetworkDenied) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.login_local_network_denied),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Spacer(Modifier.height(16.dp))
 
         if (state.error != null) {
@@ -82,7 +115,7 @@ fun LoginScreen(
             Spacer(Modifier.height(8.dp))
         }
 
-        Button(onClick = onLogin, enabled = !state.loading, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = ::submit, enabled = !state.loading, modifier = Modifier.fillMaxWidth()) {
             if (state.loading) CircularProgressIndicator(Modifier.height(20.dp))
             else Text(stringResource(R.string.login_sign_in))
         }

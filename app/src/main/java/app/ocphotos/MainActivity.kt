@@ -62,6 +62,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.ocphotos.data.settings.AppSettings
 import app.ocphotos.data.settings.ThemeMode
+import app.ocphotos.ui.RequestLocalNetworkPermission
 import app.ocphotos.ui.albums.AlbumsScreen
 import app.ocphotos.ui.albums.AlbumsViewModel
 import app.ocphotos.ui.components.AssetGridScreen
@@ -156,6 +157,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
+            RequestLocalNetworkPermission()
             val settings by settingsViewModel.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
             val darkTheme = when (settings.theme) {
                 ThemeMode.DARK -> true
