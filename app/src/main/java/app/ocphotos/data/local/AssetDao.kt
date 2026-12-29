@@ -44,8 +44,11 @@ interface AssetDao {
     @Query("UPDATE assets SET archived = :value WHERE id = :id")
     suspend fun setArchived(id: Long, value: Boolean)
 
-    @Query("DELETE FROM assets WHERE id NOT IN (:ids)")
-    suspend fun deleteMissing(ids: List<Long>)
+    @Query("SELECT id FROM assets")
+    suspend fun allIds(): List<Long>
+
+    @Query("DELETE FROM assets WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 
     @Query("DELETE FROM assets")
     suspend fun clear()

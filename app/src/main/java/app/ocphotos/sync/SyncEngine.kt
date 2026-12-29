@@ -14,6 +14,13 @@ class SyncEngine(
     private val assetDao: AssetDao,
     private val albumDao: AlbumDao,
 ) {
+    companion object {
+        // SQLite caps the bound variables in one statement (999 on Android), so
+        // deleting stale ids one statement per id still has to be chunked. Passing
+        // the whole remote index to a NOT IN (...) query broke sync past ~999 assets.
+        const val DELETE_CHUNK = 500
+    }
+
     suspend fun fullSync(limit: Int = 500): Int {
         val all = mutableListOf<AssetEntity>()
         var beforeTaken: Long? = null
@@ -30,12 +37,18 @@ class SyncEngine(
             if (batch.size < limit) break
         }
 
-        // Empty-index guard: `DELETE ... WHERE id NOT IN ()` would delete every row.
+        // Empty-index guard: deleting the difference against an empty remote index
+        // would wipe the local mirror.
         if (all.isEmpty()) {
             assetDao.clear()
         } else {
+            val existing = assetDao.allIds()
             assetDao.upsertAll(all)
-            assetDao.deleteMissing(all.map { it.id })
+            val keep = all.mapTo(HashSet()) { it.id }
+            existing
+                .filterNot { it in keep }
+                .chunked(DELETE_CHUNK)
+                .forEach { assetDao.deleteByIds(it) }
         }
         return all.size
     }
