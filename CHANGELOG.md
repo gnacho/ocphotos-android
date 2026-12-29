@@ -5,6 +5,11 @@ sixteen entries after the fact, their notes are left where they were written at 
 time, on [the GitHub release of each tag](https://github.com/gnacho/ocphotos-android/releases).
 From 0.2.19 on, CI refuses a build whose version has no entry here.
 
+## 0.2.24 (2026-12-30)
+
+- The navigation drawer scrolls, so Settings and Sign out are reachable on short screens (#69).
+- Settings no longer shows "Something went wrong" while loading the photo folders before the session is ready (#70).
+
 ## 0.2.23 (2026-12-29)
 
 - Settings now lists the photo folders the server scans and the subfolders inside them to ignore, with a folder picker. Both lists are saved to the server and start a scan (#64).
