@@ -20,6 +20,7 @@ import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -43,10 +44,24 @@ class AppContainer(context: Context) {
 
     val httpClient: OkHttpClient = ApiClient.httpClient { credentials }
 
+    // Images get their own dispatcher: a grid asks for a screenful of
+    // thumbnails at once and each HEIC thumbnail costs the server about a
+    // second of CPU and 100-200 MB to decode. Nine at once OOM-killed the
+    // backend on a 2 GB container (ocapps#191), so the app walks the grid a
+    // few images at a time. The connection pool is shared with the API client.
+    private val imageClient: OkHttpClient = httpClient.newBuilder()
+        .dispatcher(
+            Dispatcher().apply {
+                maxRequests = 4
+                maxRequestsPerHost = 3
+            },
+        )
+        .build()
+
     val imageLoader: ImageLoader by lazy {
         ImageLoader.Builder(appContext)
             .components {
-                add(OkHttpNetworkFetcherFactory(callFactory = { httpClient }))
+                add(OkHttpNetworkFetcherFactory(callFactory = { imageClient }))
             }
             .build()
     }
