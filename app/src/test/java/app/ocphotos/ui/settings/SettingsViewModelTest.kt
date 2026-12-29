@@ -1,10 +1,12 @@
 package app.ocphotos.ui.settings
 
 import app.ocphotos.data.remote.dto.PhotoSettingsDto
+import app.ocphotos.data.session.Session
 import app.ocphotos.data.settings.AppSettings
 import app.ocphotos.data.settings.SettingsStore
 import app.ocphotos.data.settings.ThemeMode
 import app.ocphotos.testutil.FakePhotosApi
+import app.ocphotos.testutil.FakeSessionStore
 import app.ocphotos.testutil.buildRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -48,6 +50,36 @@ class SettingsViewModelTest {
         assertFalse(underAnyRoot("Fotos", listOf("Fotos")))
         assertFalse(underAnyRoot("Fotos2/Tapiz", listOf("Fotos")))
         assertTrue(underAnyRoot("Camera/Sub", listOf("/")))
+    }
+
+    @Test
+    fun `reloads the folders when a session appears instead of failing while signed out`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi().apply {
+            photoSettingsResult = PhotoSettingsDto(
+                scanRoots = listOf("Fotos"),
+                effectiveScanRoots = listOf("Fotos"),
+                defaultScanRoot = "Fotos",
+            )
+        }
+        val store = FakeSessionStore()
+        val repo = buildRepository(api, sessionStore = store)
+        repo.bind(null) // signed out: no API client yet
+        val vm = SettingsViewModel(FakeSettingsStore(), repo)
+        advanceUntilIdle()
+
+        // Creating the ViewModel before the session is bound is not an error.
+        assertFalse(vm.folders.value.loading)
+        assertNull(vm.folders.value.loadError)
+
+        val session = Session("https://test.example.com", "nacho", "token")
+        repo.bind(session)
+        store.save(session)
+        advanceUntilIdle()
+
+        assertEquals(listOf("Fotos"), vm.folders.value.roots)
+        assertNull(vm.folders.value.loadError)
+        Dispatchers.resetMain()
     }
 
     @Test

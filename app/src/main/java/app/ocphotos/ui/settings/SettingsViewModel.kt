@@ -108,7 +108,16 @@ class SettingsViewModel(
     val folders: StateFlow<FoldersUiState> = _folders.asStateFlow()
 
     init {
+        // MainActivity creates this ViewModel before the session is bound (it also
+        // reads the theme from here), so the first load can find no API client; and
+        // after signing in the ViewModel is already there and nothing would reload it
+        // (#70). Loading when a session appears fixes both without a Retry.
         loadFolders()
+        viewModelScope.launch {
+            repository?.session?.collect { session ->
+                if (session != null) loadFolders()
+            }
+        }
     }
 
     fun setTheme(mode: ThemeMode) {
@@ -143,7 +152,14 @@ class SettingsViewModel(
                     )
                 }
             } catch (e: Throwable) {
-                _folders.update { it.copy(loading = false, loadError = friendlyError(e)) }
+                _folders.update {
+                    if (e is IllegalStateException) {
+                        // Signed out: there is nothing to show and nothing has failed.
+                        it.copy(loading = false, loadError = null)
+                    } else {
+                        it.copy(loading = false, loadError = friendlyError(e))
+                    }
+                }
             }
         }
     }
