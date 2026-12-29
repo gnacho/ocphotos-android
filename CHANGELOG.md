@@ -5,6 +5,11 @@ sixteen entries after the fact, their notes are left where they were written at 
 time, on [the GitHub release of each tag](https://github.com/gnacho/ocphotos-android/releases).
 From 0.2.19 on, CI refuses a build whose version has no entry here.
 
+## 0.2.20 (2026-12-29)
+
+- Signing in to a server on the local network timed out on Android 17 because the
+  app did not declare or request the local network permission (#57).
+
 ## 0.2.19 (2026-12-27)
 
 - The release APK no longer carries Google's dependency metadata, an encrypted blob
