@@ -5,6 +5,11 @@ sixteen entries after the fact, their notes are left where they were written at 
 time, on [the GitHub release of each tag](https://github.com/gnacho/ocphotos-android/releases).
 From 0.2.19 on, CI refuses a build whose version has no entry here.
 
+## 0.2.23 (2026-12-29)
+
+- Settings now lists the photo folders the server scans and the subfolders inside them to ignore, with a folder picker. Both lists are saved to the server and start a scan (#64).
+- The About section shows the version, the source code link and the license.
+
 ## 0.2.22 (2026-12-29)
 
 - The viewer shows a spinner while the saved library loads instead of "Photo not found" for a few seconds, and no longer shows the first photo when the requested one is missing (#63).
