@@ -5,6 +5,10 @@ sixteen entries after the fact, their notes are left where they were written at 
 time, on [the GitHub release of each tag](https://github.com/gnacho/ocphotos-android/releases).
 From 0.2.19 on, CI refuses a build whose version has no entry here.
 
+## 0.2.26 (2026-12-30)
+
+- The navigation drawer is at most 80% of the screen wide, so the gallery stays visible behind it on narrow phones (foldables closed), and it keeps the 360dp cap on wide screens (#77).
+
 ## 0.2.25 (2026-12-30)
 
 - Thumbnails are requested a few at a time, so opening a grid of HEIC photos no longer asks the server for a screenful of decodes at once (#74).
