@@ -40,6 +40,7 @@
     <string name="login_username">Usuario</string>
     <string name="login_app_password">Contraseña de aplicación</string>
     <string name="login_sign_in">Entrar</string>
+    <string name="login_local_network_denied">El acceso a la red local está bloqueado. Permítelo para ocphotos en los ajustes de Android para conectar con un servidor en tu Wi-Fi.</string>
     <string name="login_fill_all">Rellena servidor, usuario y contraseña</string>
 
     <!-- Estados vacíos -->
