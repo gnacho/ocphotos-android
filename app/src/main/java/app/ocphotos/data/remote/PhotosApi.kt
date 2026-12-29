@@ -15,9 +15,12 @@ import app.ocphotos.data.remote.dto.GeoResponse
 import app.ocphotos.data.remote.dto.MemoriesResponse
 import app.ocphotos.data.remote.dto.NameBody
 import app.ocphotos.data.remote.dto.OnThisDayResponse
+import app.ocphotos.data.remote.dto.PhotoSettingsDto
 import app.ocphotos.data.remote.dto.PlacesResponse
 import app.ocphotos.data.remote.dto.RescanResponse
 import app.ocphotos.data.remote.dto.ResolveResponse
+import app.ocphotos.data.remote.dto.SettingsFoldersResponse
+import app.ocphotos.data.remote.dto.SettingsUpdateBody
 import app.ocphotos.data.remote.dto.StatsResponse
 import app.ocphotos.data.remote.dto.TagsResponse
 import app.ocphotos.data.remote.dto.VideoUrlResponse
@@ -26,6 +29,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -116,4 +120,13 @@ interface PhotosApi {
 
     @POST("admin/rescan")
     suspend fun rescan(): RescanResponse
+
+    @GET("settings")
+    suspend fun settings(): PhotoSettingsDto
+
+    @PUT("settings")
+    suspend fun putSettings(@Body body: SettingsUpdateBody): PhotoSettingsDto
+
+    @GET("settings/folders")
+    suspend fun settingsFolders(@Query("path") path: String? = null): SettingsFoldersResponse
 }

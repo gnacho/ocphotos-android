@@ -117,6 +117,33 @@ data class VideoUrlResponse(val url: String)
 @Serializable
 data class RescanResponse(val status: String = "")
 
+// Per-user photo settings (#187 in ocapps): folders to scan and folders to skip.
+// The backend still reports scanRoot/effectiveScanRoot for older clients; the
+// lists are the current shape.
+@Serializable
+data class PhotoSettingsDto(
+    val scanRoot: String = "",
+    val scanRoots: List<String> = emptyList(),
+    val defaultScanRoot: String = "",
+    val effectiveScanRoot: String = "",
+    val effectiveScanRoots: List<String> = emptyList(),
+    val ignoredFolders: List<String> = emptyList(),
+    val lastScanAt: Long? = null,
+)
+
+@Serializable
+data class SettingsUpdateBody(
+    val scanRoots: List<String>,
+    val ignoredFolders: List<String>,
+)
+
+@Serializable
+data class SettingsFoldersResponse(
+    val path: String = "",
+    val space: String = "",
+    val folders: List<String> = emptyList(),
+)
+
 // Request bodies
 @Serializable
 data class FavoriteBody(val favorite: Boolean)

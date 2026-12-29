@@ -22,9 +22,12 @@ import app.ocphotos.data.remote.dto.GeoResponse
 import app.ocphotos.data.remote.dto.MemoriesResponse
 import app.ocphotos.data.remote.dto.NameBody
 import app.ocphotos.data.remote.dto.OnThisDayResponse
+import app.ocphotos.data.remote.dto.PhotoSettingsDto
 import app.ocphotos.data.remote.dto.PlacesResponse
 import app.ocphotos.data.remote.dto.RescanResponse
 import app.ocphotos.data.remote.dto.ResolveResponse
+import app.ocphotos.data.remote.dto.SettingsFoldersResponse
+import app.ocphotos.data.remote.dto.SettingsUpdateBody
 import app.ocphotos.data.remote.dto.StatsResponse
 import app.ocphotos.data.remote.dto.TagDto
 import app.ocphotos.data.remote.dto.TagsResponse
@@ -229,6 +232,35 @@ class FakePhotosApi : PhotosApi {
     override suspend fun removeFromAlbum(id: Long, assetId: Long) {}
 
     override suspend fun rescan(): RescanResponse = RescanResponse("ok")
+
+    var photoSettingsResult = PhotoSettingsDto()
+    val savedSettingsCalls = mutableListOf<Pair<List<String>, List<String>>>()
+    var putSettingsResult: PhotoSettingsDto? = null
+    var putSettingsErrorStatus: Int? = null
+    val folderListings = mutableMapOf<String, List<String>>()
+    val browseCalls = mutableListOf<String>()
+
+    override suspend fun settings(): PhotoSettingsDto = photoSettingsResult
+
+    override suspend fun putSettings(body: SettingsUpdateBody): PhotoSettingsDto {
+        savedSettingsCalls += body.scanRoots to body.ignoredFolders
+        putSettingsErrorStatus?.let { throw httpError(it) }
+        return putSettingsResult ?: PhotoSettingsDto(
+            scanRoots = body.scanRoots,
+            ignoredFolders = body.ignoredFolders,
+            defaultScanRoot = "Fotos",
+            effectiveScanRoot = body.scanRoots.firstOrNull() ?: "Fotos",
+            effectiveScanRoots = body.scanRoots.ifEmpty { listOf("Fotos") },
+        )
+    }
+
+    override suspend fun settingsFolders(path: String?): SettingsFoldersResponse {
+        browseCalls += path ?: ""
+        return SettingsFoldersResponse(
+            path = path ?: "",
+            folders = folderListings[path ?: ""] ?: emptyList(),
+        )
+    }
 }
 
 fun buildRepository(

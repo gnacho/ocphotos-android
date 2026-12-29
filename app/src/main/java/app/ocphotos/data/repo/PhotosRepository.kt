@@ -16,7 +16,9 @@ import app.ocphotos.data.remote.dto.FavoriteBody
 import app.ocphotos.data.remote.dto.FoldersResponse
 import app.ocphotos.data.remote.dto.MemoriesResponse
 import app.ocphotos.data.remote.dto.NameBody
+import app.ocphotos.data.remote.dto.PhotoSettingsDto
 import app.ocphotos.data.remote.dto.PlaceDto
+import app.ocphotos.data.remote.dto.SettingsUpdateBody
 import app.ocphotos.data.remote.dto.StatsResponse
 import app.ocphotos.data.remote.dto.TagDto
 import app.ocphotos.data.session.Session
@@ -211,6 +213,15 @@ class PhotosRepository(
 
     // ---- Rescan ----
     suspend fun rescan() = requireApi().rescan()
+
+    // ---- Photo settings: folders to scan and folders to ignore (#64) ----
+    suspend fun photoSettings(): PhotoSettingsDto = requireApi().settings()
+
+    suspend fun savePhotoSettings(roots: List<String>, ignored: List<String>): PhotoSettingsDto =
+        requireApi().putSettings(SettingsUpdateBody(roots, ignored))
+
+    suspend fun browseFolders(path: String): List<String> =
+        requireApi().settingsFolders(path.ifEmpty { null }).folders
 
     // ---- Image/stream URLs (resolved to the absolute server origin) ----
     fun thumbUrl(id: Long, width: Int = 400): String =

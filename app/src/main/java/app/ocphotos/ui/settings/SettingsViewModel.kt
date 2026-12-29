@@ -4,18 +4,112 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.ocphotos.data.repo.PhotosRepository
 import app.ocphotos.data.settings.AppSettings
 import app.ocphotos.data.settings.SettingsStore
 import app.ocphotos.data.settings.ThemeMode
+import app.ocphotos.util.UiError
+import app.ocphotos.util.friendlyError
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
 
-class SettingsViewModel(private val store: SettingsStore) : ViewModel() {
+/**
+ * What editing the folder lists can go wrong with. The screen turns each one into a
+ * string resource, so the ViewModel stays free of Context like the rest of the app.
+ */
+enum class FolderError { FORMAT, OUTSIDE_ROOTS, NOT_FOUND, CHECK_FAILED }
+
+/** The folder picker: the current path inside the personal space and its subfolders. */
+data class BrowseState(
+    val path: String = "",
+    val loading: Boolean = true,
+    val folders: List<String> = emptyList(),
+    val error: UiError? = null,
+    /** True when the picker was opened for the ignore list. */
+    val forIgnored: Boolean = false,
+)
+
+data class FoldersUiState(
+    val loading: Boolean = true,
+    val loadError: UiError? = null,
+    val saving: Boolean = false,
+    val saved: Boolean = false,
+    /** Concrete problem of the last attempt to add a folder (shown in the form). */
+    val addError: FolderError? = null,
+    /** Error of the last Save. */
+    val saveError: FolderError? = null,
+    val serverError: UiError? = null,
+    /** Drafts being edited. */
+    val roots: List<String> = emptyList(),
+    val ignored: List<String> = emptyList(),
+    /** What the server has stored, to know whether there is anything to save. */
+    val savedRoots: List<String> = emptyList(),
+    val savedIgnored: List<String> = emptyList(),
+    val savedLegacyRoot: String = "",
+    /** What the next scan walks right now (after what is stored). */
+    val effectiveRoots: List<String> = emptyList(),
+    val defaultRoot: String = "",
+    val lastScanAt: Long? = null,
+    val browse: BrowseState? = null,
+) {
+    val changed: Boolean get() = roots != savedRoots || ignored != savedIgnored
+    val hasOwnSettings: Boolean
+        get() = savedRoots.isNotEmpty() || savedIgnored.isNotEmpty() || savedLegacyRoot != ""
+
+    /** Roots to validate an ignored folder against while editing. */
+    val validationRoots: List<String>
+        get() = roots.ifEmpty { effectiveRoots.ifEmpty { listOf(defaultRoot) } }
+}
+
+/** Same rules as store.NormaliseScanRoot in ocapps: "" stays "", "/" is the whole space. */
+internal fun normaliseFolder(raw: String): String {
+    val t = raw.trim()
+    if (t.isEmpty()) return ""
+    if (t.trim('/').isEmpty()) return "/"
+    return t.trim('/')
+}
+
+/** Same rejection list as the backend: no ".", "..", empty segments, backslash or NUL. */
+internal fun invalidRootFormat(folder: String): Boolean {
+    if (folder.isEmpty() || folder == "/") return false
+    if (folder.contains('\\') || folder.contains('\u0000')) return true
+    return folder.split('/').any { seg -> seg.trim().isEmpty() || seg == "." || seg == ".." }
+}
+
+/** An ignored folder cannot be empty nor the whole space. */
+internal fun invalidIgnoredFormat(folder: String): Boolean =
+    folder.isEmpty() || folder == "/" || invalidRootFormat(folder)
+
+/** Same rule as store.FolderUnderAnyRoot in ocapps. */
+internal fun underAnyRoot(folder: String, roots: List<String>): Boolean =
+    roots.any { root ->
+        if (root == "" || root == "/") {
+            folder != "" && folder != "/"
+        } else {
+            folder != root && folder.startsWith("$root/")
+        }
+    }
+
+class SettingsViewModel(
+    private val store: SettingsStore,
+    private val repository: PhotosRepository? = null,
+) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = store.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    private val _folders = MutableStateFlow(FoldersUiState())
+    val folders: StateFlow<FoldersUiState> = _folders.asStateFlow()
+
+    init {
+        loadFolders()
+    }
 
     fun setTheme(mode: ThemeMode) {
         viewModelScope.launch { store.setTheme(mode) }
@@ -25,9 +119,192 @@ class SettingsViewModel(private val store: SettingsStore) : ViewModel() {
         viewModelScope.launch { store.setSyncInterval(minutes) }
     }
 
+    // ---- Photo folders (ocapps#187, ocphotos-android#64) ----
+
+    fun loadFolders() {
+        val repo = repository ?: return
+        _folders.update { it.copy(loading = true, loadError = null) }
+        viewModelScope.launch {
+            try {
+                val s = repo.photoSettings()
+                val effective = s.effectiveScanRoots.ifEmpty { listOf(s.defaultScanRoot) }
+                _folders.update {
+                    it.copy(
+                        loading = false,
+                        loadError = null,
+                        roots = s.scanRoots,
+                        ignored = s.ignoredFolders,
+                        savedRoots = s.scanRoots,
+                        savedIgnored = s.ignoredFolders,
+                        savedLegacyRoot = s.scanRoot,
+                        effectiveRoots = effective,
+                        defaultRoot = s.defaultScanRoot,
+                        lastScanAt = s.lastScanAt,
+                    )
+                }
+            } catch (e: Throwable) {
+                _folders.update { it.copy(loading = false, loadError = friendlyError(e)) }
+            }
+        }
+    }
+
+    fun addRoot(raw: String) {
+        if (raw.trim().isEmpty()) return
+        val clean = normaliseFolder(raw)
+        if (invalidRootFormat(clean)) {
+            _folders.update { it.copy(addError = FolderError.FORMAT) }
+            return
+        }
+        _folders.update {
+            it.copy(
+                roots = if (clean in it.roots) it.roots else it.roots + clean,
+                addError = null,
+                saved = false,
+                saveError = null,
+            )
+        }
+    }
+
+    fun removeRoot(path: String) {
+        _folders.update {
+            it.copy(roots = it.roots - path, addError = null, saved = false, saveError = null)
+        }
+    }
+
+    fun addIgnored(raw: String) {
+        if (raw.trim().isEmpty()) return
+        val clean = normaliseFolder(raw)
+        if (invalidIgnoredFormat(clean)) {
+            _folders.update { it.copy(addError = FolderError.FORMAT) }
+            return
+        }
+        _folders.update { state ->
+            if (!underAnyRoot(clean, state.validationRoots)) {
+                state.copy(addError = FolderError.OUTSIDE_ROOTS)
+            } else {
+                state.copy(
+                    ignored = if (clean in state.ignored) state.ignored else state.ignored + clean,
+                    addError = null,
+                    saved = false,
+                    saveError = null,
+                )
+            }
+        }
+    }
+
+    fun removeIgnored(path: String) {
+        _folders.update {
+            it.copy(ignored = it.ignored - path, addError = null, saved = false, saveError = null)
+        }
+    }
+
+    fun save() {
+        val repo = repository ?: return
+        val state = _folders.value
+        if (state.saving || !state.changed) return
+        _folders.update {
+            it.copy(saving = true, saveError = null, serverError = null, saved = false)
+        }
+        viewModelScope.launch {
+            try {
+                val s = repo.savePhotoSettings(state.roots, state.ignored)
+                val effective = s.effectiveScanRoots.ifEmpty { listOf(s.defaultScanRoot) }
+                _folders.update {
+                    it.copy(
+                        saving = false,
+                        saved = true,
+                        roots = s.scanRoots,
+                        ignored = s.ignoredFolders,
+                        savedRoots = s.scanRoots,
+                        savedIgnored = s.ignoredFolders,
+                        savedLegacyRoot = s.scanRoot,
+                        effectiveRoots = effective,
+                        defaultRoot = s.defaultScanRoot,
+                        lastScanAt = s.lastScanAt,
+                    )
+                }
+            } catch (e: Throwable) {
+                val code = (e as? HttpException)?.code()
+                _folders.update {
+                    it.copy(
+                        saving = false,
+                        saved = false,
+                        saveError = when (code) {
+                            400 -> FolderError.NOT_FOUND
+                            503 -> FolderError.CHECK_FAILED
+                            else -> null
+                        },
+                        serverError = if (code == 400 || code == 503) null else friendlyError(e),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Clears everything back to the folder configured on the server. */
+    fun useServerDefault() {
+        _folders.update { it.copy(roots = emptyList(), ignored = emptyList(), addError = null) }
+        save()
+    }
+
+    // ---- Folder picker (GET /api/settings/folders) ----
+
+    fun openBrowse(forIgnored: Boolean = false) {
+        loadBrowse("", forIgnored)
+    }
+
+    fun browseInto(path: String) {
+        loadBrowse(path, _folders.value.browse?.forIgnored ?: false)
+    }
+
+    fun browseUp() {
+        val browse = _folders.value.browse ?: return
+        loadBrowse(browse.path.substringBeforeLast('/', ""), browse.forIgnored)
+    }
+
+    fun closeBrowse() {
+        _folders.update { it.copy(browse = null) }
+    }
+
+    private fun loadBrowse(path: String, forIgnored: Boolean) {
+        val repo = repository ?: return
+        _folders.update {
+            it.copy(browse = BrowseState(path = path, loading = true, forIgnored = forIgnored))
+        }
+        viewModelScope.launch {
+            try {
+                val folders = repo.browseFolders(path)
+                _folders.update { state ->
+                    // Ignore a late answer of a folder the user already left.
+                    if (state.browse?.path != path) state
+                    else state.copy(
+                        browse = BrowseState(
+                            path = path,
+                            loading = false,
+                            folders = folders,
+                            forIgnored = forIgnored,
+                        )
+                    )
+                }
+            } catch (e: Throwable) {
+                _folders.update { state ->
+                    if (state.browse?.path != path) state
+                    else state.copy(
+                        browse = BrowseState(
+                            path = path,
+                            loading = false,
+                            error = friendlyError(e),
+                            forIgnored = forIgnored,
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     companion object {
-        fun factory(store: SettingsStore) = viewModelFactory {
-            initializer { SettingsViewModel(store) }
+        fun factory(store: SettingsStore, repository: PhotosRepository? = null) = viewModelFactory {
+            initializer { SettingsViewModel(store, repository) }
         }
     }
 }

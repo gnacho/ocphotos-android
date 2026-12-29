@@ -143,7 +143,7 @@ class MainActivity : ComponentActivity() {
         LoginViewModel.factory(repository)
     }
     private val settingsViewModel: SettingsViewModel by viewModels {
-        SettingsViewModel.factory(settingsStore)
+        SettingsViewModel.factory(settingsStore, repository)
     }
     private val updateViewModel: UpdateViewModel by viewModels {
         val container = (application as PhotosApplication).container
@@ -449,6 +449,7 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("settings") {
                         val settings by settingsViewModel.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+                        val folders by settingsViewModel.folders.collectAsStateWithLifecycle()
                         SettingsScreen(
                             settings = settings,
                             onTheme = settingsViewModel::setTheme,
@@ -463,6 +464,18 @@ class MainActivity : ComponentActivity() {
                             updateState = updateState,
                             onCheckUpdates = updateViewModel::checkNow,
                             onShowUpdate = updateViewModel::showAnnouncement,
+                            folders = folders,
+                            onAddRoot = settingsViewModel::addRoot,
+                            onRemoveRoot = settingsViewModel::removeRoot,
+                            onAddIgnored = settingsViewModel::addIgnored,
+                            onRemoveIgnored = settingsViewModel::removeIgnored,
+                            onSaveFolders = settingsViewModel::save,
+                            onUseServerFolders = settingsViewModel::useServerDefault,
+                            onRetryFolders = settingsViewModel::loadFolders,
+                            onOpenBrowse = settingsViewModel::openBrowse,
+                            onBrowseInto = settingsViewModel::browseInto,
+                            onBrowseUp = settingsViewModel::browseUp,
+                            onCloseBrowse = settingsViewModel::closeBrowse,
                         )
                     }
                     composable(
