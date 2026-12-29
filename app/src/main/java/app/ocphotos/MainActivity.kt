@@ -8,6 +8,9 @@ import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -224,63 +227,68 @@ class MainActivity : ComponentActivity() {
             gesturesEnabled = !isViewer,
             drawerContent = {
                 ModalDrawerSheet {
-                    Text(
-                        stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                    HorizontalDivider()
-                    sectionGroups.forEach { group ->
+                    // The sheet does not scroll on its own: with ten sections plus
+                    // Settings and Sign out the list is taller than a phone and
+                    // stopped at Explore, leaving the last two rows unreachable (#69).
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
                         Text(
-                            stringResource(group.headerRes),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 28.dp, top = 12.dp, bottom = 4.dp),
+                            stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.padding(16.dp),
                         )
-                        group.items.forEach { section ->
-                            NavigationDrawerItem(
-                                label = { Text(stringResource(section.labelRes)) },
-                                icon = { Icon(section.icon, contentDescription = null) },
-                                selected = currentRoute == section.route,
-                                onClick = {
-                                    scope.launch {
-                                        navController.navigate(section.route) {
-                                            popUpTo("timeline") { inclusive = false }
-                                            launchSingleTop = true
-                                        }
-                                        drawerState.close()
-                                    }
-                                },
-                                modifier = Modifier.padding(horizontal = 8.dp),
+                        HorizontalDivider()
+                        sectionGroups.forEach { group ->
+                            Text(
+                                stringResource(group.headerRes),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 28.dp, top = 12.dp, bottom = 4.dp),
                             )
-                        }
-                    }
-                    NavigationDrawerItem(
-                        label = { Text(stringResource(R.string.nav_settings)) },
-                        icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                        selected = currentRoute == "settings",
-                        onClick = {
-                            scope.launch {
-                                navController.navigate("settings") {
-                                    popUpTo("timeline") { inclusive = false }
-                                    launchSingleTop = true
-                                }
-                                drawerState.close()
+                            group.items.forEach { section ->
+                                NavigationDrawerItem(
+                                    label = { Text(stringResource(section.labelRes)) },
+                                    icon = { Icon(section.icon, contentDescription = null) },
+                                    selected = currentRoute == section.route,
+                                    onClick = {
+                                        scope.launch {
+                                            navController.navigate(section.route) {
+                                                popUpTo("timeline") { inclusive = false }
+                                                launchSingleTop = true
+                                            }
+                                            drawerState.close()
+                                        }
+                                    },
+                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                )
                             }
-                        },
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
-                    HorizontalDivider()
-                    NavigationDrawerItem(
-                        label = { Text(stringResource(R.string.nav_sign_out)) },
-                        icon = { Icon(Icons.Filled.Logout, contentDescription = null) },
-                        selected = false,
-                        onClick = {
-                            confirmSignOut = true
-                            scope.launch { drawerState.close() }
-                        },
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
+                        }
+                        NavigationDrawerItem(
+                            label = { Text(stringResource(R.string.nav_settings)) },
+                            icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                            selected = currentRoute == "settings",
+                            onClick = {
+                                scope.launch {
+                                    navController.navigate("settings") {
+                                        popUpTo("timeline") { inclusive = false }
+                                        launchSingleTop = true
+                                    }
+                                    drawerState.close()
+                                }
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                        HorizontalDivider()
+                        NavigationDrawerItem(
+                            label = { Text(stringResource(R.string.nav_sign_out)) },
+                            icon = { Icon(Icons.Filled.Logout, contentDescription = null) },
+                            selected = false,
+                            onClick = {
+                                confirmSignOut = true
+                                scope.launch { drawerState.close() }
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    }
                 }
             },
         ) {
