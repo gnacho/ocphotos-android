@@ -5,6 +5,10 @@ sixteen entries after the fact, their notes are left where they were written at 
 time, on [the GitHub release of each tag](https://github.com/gnacho/ocphotos-android/releases).
 From 0.2.19 on, CI refuses a build whose version has no entry here.
 
+## 0.2.25 (2026-12-30)
+
+- Thumbnails are requested a few at a time, so opening a grid of HEIC photos no longer asks the server for a screenful of decodes at once (#74).
+
 ## 0.2.24 (2026-12-30)
 
 - The navigation drawer scrolls, so Settings and Sign out are reachable on short screens (#69).
