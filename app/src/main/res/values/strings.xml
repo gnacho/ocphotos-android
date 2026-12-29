@@ -87,6 +87,29 @@
     <string name="settings_minutes">%1$d min</string>
     <string name="settings_account">Account</string>
 
+    <string name="settings_photo_folders">Photo folders</string>
+    <string name="settings_photo_folders_help">Folders the scan looks into, inside each of your spaces. Leave the list empty to use the folder set on the server.</string>
+    <string name="settings_folders_loading">Loading folders…</string>
+    <string name="settings_folder_input">Folder, e.g. Fotos or Fotos/2026</string>
+    <string name="settings_ignored_folders">Ignored folders</string>
+    <string name="settings_ignored_folders_help">Subfolders inside the ones above that are left out of the scan.</string>
+    <string name="settings_ignored_input">Folder to ignore, e.g. Fotos/Tapiz</string>
+    <string name="settings_scanning_folder">Scanning %1$s</string>
+    <string name="settings_scanning_folders">Scanning %1$s</string>
+    <string name="settings_scanning_server">Using the folder set on the server: %1$s</string>
+    <string name="settings_use_server_folder">Use the server folder</string>
+    <string name="settings_folder_saved">Saved. The next scan will use these folders.</string>
+    <string name="settings_folder_format">Use a folder name like Fotos or Fotos/2026. \"..\" is not allowed.</string>
+    <string name="settings_ignored_outside">An ignored folder has to be inside one of the scanned folders.</string>
+    <string name="settings_folder_not_found">One of the folders does not exist in any of your spaces.</string>
+    <string name="settings_folder_check_failed">The folder could not be checked right now. Try again.</string>
+    <string name="settings_choose_folder">Choose a folder</string>
+    <string name="settings_choose_folder_ignore">Choose a folder to ignore</string>
+    <string name="settings_use_this_folder">Use this folder</string>
+    <string name="settings_browse">Browse folders</string>
+    <string name="settings_add_folder">Add folder</string>
+    <string name="settings_last_scan">Last scan: %1$s</string>
+
     <!-- Sign out -->
     <string name="signout_title">Sign out?</string>
     <string name="signout_body">The session and the local copy of your library are removed from this device. Your photos stay on the server.</string>
@@ -155,6 +178,13 @@
         <item quantity="one">%1$d photo</item>
         <item quantity="other">%1$d photos</item>
     </plurals>
+
+    <!-- About -->
+    <string name="about_description">Your OpenCloud photos, on your phone.</string>
+    <string name="about_source_code">Source code</string>
+    <string name="about_license">License</string>
+    <string name="about_license_value" translatable="false">AGPL-3.0-or-later</string>
+    <string name="about_link_failed">Could not open the link</string>
 
     <!-- Updates -->
     <string name="update_check">Check for updates</string>

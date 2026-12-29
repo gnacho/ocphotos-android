@@ -85,6 +85,29 @@
     <string name="settings_minutes">%1$d min</string>
     <string name="settings_account">Cuenta</string>
 
+    <string name="settings_photo_folders">Carpetas de fotos</string>
+    <string name="settings_photo_folders_help">Carpetas en las que mira el escaneo, dentro de cada uno de tus espacios. Deja la lista vacía para usar la carpeta configurada en el servidor.</string>
+    <string name="settings_folders_loading">Cargando carpetas…</string>
+    <string name="settings_folder_input">Carpeta, p. ej. Fotos o Fotos/2026</string>
+    <string name="settings_ignored_folders">Carpetas ignoradas</string>
+    <string name="settings_ignored_folders_help">Subcarpetas dentro de las anteriores que se dejan fuera del escaneo.</string>
+    <string name="settings_ignored_input">Carpeta a ignorar, p. ej. Fotos/Tapiz</string>
+    <string name="settings_scanning_folder">Se escanea %1$s</string>
+    <string name="settings_scanning_folders">Se escanean %1$s</string>
+    <string name="settings_scanning_server">Se usa la carpeta configurada en el servidor: %1$s</string>
+    <string name="settings_use_server_folder">Usar la carpeta del servidor</string>
+    <string name="settings_folder_saved">Guardado. El próximo escaneo usará estas carpetas.</string>
+    <string name="settings_folder_format">Usa un nombre de carpeta como Fotos o Fotos/2026. No se permite «..».</string>
+    <string name="settings_ignored_outside">Una carpeta ignorada tiene que estar dentro de una de las carpetas escaneadas.</string>
+    <string name="settings_folder_not_found">Alguna de las carpetas no existe en ninguno de tus espacios.</string>
+    <string name="settings_folder_check_failed">No se ha podido comprobar la carpeta ahora mismo. Inténtalo de nuevo.</string>
+    <string name="settings_choose_folder">Elegir carpeta</string>
+    <string name="settings_choose_folder_ignore">Elegir carpeta a ignorar</string>
+    <string name="settings_use_this_folder">Usar esta carpeta</string>
+    <string name="settings_browse">Examinar carpetas</string>
+    <string name="settings_add_folder">Añadir carpeta</string>
+    <string name="settings_last_scan">Último escaneo: %1$s</string>
+
     <!-- Cerrar sesión -->
     <string name="signout_title">¿Cerrar sesión?</string>
     <string name="signout_body">Se quitan de este dispositivo la sesión y la copia local de tu biblioteca. Tus fotos siguen en el servidor.</string>
@@ -153,6 +176,13 @@
         <item quantity="one">%1$d foto</item>
         <item quantity="other">%1$d fotos</item>
     </plurals>
+
+    <!-- Acerca de -->
+    <string name="about_description">Tus fotos de OpenCloud, en el móvil.</string>
+    <string name="about_source_code">Código fuente</string>
+    <string name="about_license">Licencia</string>
+    <string name="about_license_value" translatable="false">AGPL-3.0-or-later</string>
+    <string name="about_link_failed">No se pudo abrir el enlace</string>
 
     <!-- Actualizaciones -->
     <string name="update_check">Buscar actualizaciones</string>

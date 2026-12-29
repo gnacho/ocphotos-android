@@ -1,0 +1,221 @@
+package app.ocphotos.ui.settings
+
+import app.ocphotos.data.remote.dto.PhotoSettingsDto
+import app.ocphotos.data.settings.AppSettings
+import app.ocphotos.data.settings.SettingsStore
+import app.ocphotos.data.settings.ThemeMode
+import app.ocphotos.testutil.FakePhotosApi
+import app.ocphotos.testutil.buildRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private class FakeSettingsStore : SettingsStore {
+    private val state = MutableStateFlow(AppSettings())
+    override val settings: Flow<AppSettings> = state
+    override suspend fun setTheme(mode: ThemeMode) {}
+    override suspend fun setSyncInterval(minutes: Int) {}
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SettingsViewModelTest {
+
+    private fun vm(api: FakePhotosApi) = SettingsViewModel(FakeSettingsStore(), buildRepository(api))
+
+    @Test
+    fun `folder rules match the backend`() {
+        assertEquals("Fotos", normaliseFolder(" /Fotos/ "))
+        assertEquals("/", normaliseFolder(" / "))
+        assertEquals("", normaliseFolder("  "))
+        assertFalse(invalidRootFormat("Fotos/2026"))
+        assertFalse(invalidRootFormat("/"))
+        assertTrue(invalidRootFormat("Fotos/../etc"))
+        assertTrue(invalidRootFormat("a//b"))
+        assertTrue(invalidIgnoredFormat("/"))
+        assertTrue(invalidIgnoredFormat(""))
+        assertTrue(underAnyRoot("Fotos/Tapiz", listOf("Fotos")))
+        assertFalse(underAnyRoot("Fotos", listOf("Fotos")))
+        assertFalse(underAnyRoot("Fotos2/Tapiz", listOf("Fotos")))
+        assertTrue(underAnyRoot("Camera/Sub", listOf("/")))
+    }
+
+    @Test
+    fun `loads the saved folders and edits them`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi().apply {
+            photoSettingsResult = PhotoSettingsDto(
+                scanRoots = listOf("Fotos"),
+                ignoredFolders = listOf("Fotos/Tapiz"),
+                defaultScanRoot = "Fotos",
+                effectiveScanRoots = listOf("Fotos"),
+            )
+        }
+        val vm = vm(api)
+        advanceUntilIdle()
+
+        val loaded = vm.folders.value
+        assertFalse(loaded.loading)
+        assertEquals(listOf("Fotos"), loaded.roots)
+        assertEquals(listOf("Fotos/Tapiz"), loaded.ignored)
+        assertFalse(loaded.changed)
+        assertTrue(loaded.hasOwnSettings)
+
+        vm.addRoot("Familia")
+        vm.addRoot("Familia")
+        vm.removeRoot("Fotos")
+        assertEquals(listOf("Familia"), vm.folders.value.roots)
+        assertTrue(vm.folders.value.changed)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `a folder that climbs out sets the format error and is not added`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi()
+        val vm = vm(api)
+        advanceUntilIdle()
+
+        vm.addRoot("Fotos/../etc")
+        assertEquals(FolderError.FORMAT, vm.folders.value.addError)
+        assertTrue(vm.folders.value.roots.isEmpty())
+
+        vm.addRoot("Fotos")
+        assertNull(vm.folders.value.addError)
+        assertEquals(listOf("Fotos"), vm.folders.value.roots)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `an ignored folder outside the scanned roots is refused`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi().apply {
+            photoSettingsResult = PhotoSettingsDto(
+                scanRoots = listOf("Fotos"),
+                effectiveScanRoots = listOf("Fotos"),
+                defaultScanRoot = "Fotos",
+            )
+        }
+        val vm = vm(api)
+        advanceUntilIdle()
+
+        vm.addIgnored("Camera/Tapiz")
+        assertEquals(FolderError.OUTSIDE_ROOTS, vm.folders.value.addError)
+        assertTrue(vm.folders.value.ignored.isEmpty())
+
+        vm.addIgnored("Fotos/Tapiz")
+        assertNull(vm.folders.value.addError)
+        assertEquals(listOf("Fotos/Tapiz"), vm.folders.value.ignored)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `save sends both lists and keeps what the server answered`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi().apply {
+            photoSettingsResult = PhotoSettingsDto(
+                scanRoots = listOf("Fotos"),
+                effectiveScanRoots = listOf("Fotos"),
+                defaultScanRoot = "Fotos",
+            )
+        }
+        val vm = vm(api)
+        advanceUntilIdle()
+
+        vm.addRoot("Familia")
+        vm.addIgnored("Fotos/Tapiz")
+        vm.save()
+        advanceUntilIdle()
+
+        assertEquals(listOf(listOf("Fotos", "Familia") to listOf("Fotos/Tapiz")), api.savedSettingsCalls)
+        val state = vm.folders.value
+        assertTrue(state.saved)
+        assertFalse(state.changed)
+        assertEquals(listOf("Fotos", "Familia"), state.savedRoots)
+        assertEquals(listOf("Fotos/Tapiz"), state.savedIgnored)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `save explains a missing folder and a server that could not check`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi().apply { putSettingsErrorStatus = 400 }
+        val vm = vm(api)
+        advanceUntilIdle()
+
+        vm.addRoot("NoExiste")
+        vm.save()
+        advanceUntilIdle()
+        assertEquals(FolderError.NOT_FOUND, vm.folders.value.saveError)
+        assertFalse(vm.folders.value.saved)
+
+        api.putSettingsErrorStatus = 503
+        vm.save()
+        advanceUntilIdle()
+        assertEquals(FolderError.CHECK_FAILED, vm.folders.value.saveError)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `using the server folder sends empty lists`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi().apply {
+            photoSettingsResult = PhotoSettingsDto(
+                scanRoots = listOf("Fotos"),
+                ignoredFolders = listOf("Fotos/Tapiz"),
+                effectiveScanRoots = listOf("Fotos"),
+                defaultScanRoot = "Fotos",
+            )
+        }
+        val vm = vm(api)
+        advanceUntilIdle()
+
+        vm.useServerDefault()
+        advanceUntilIdle()
+
+        assertEquals(listOf(emptyList<String>() to emptyList<String>()), api.savedSettingsCalls)
+        assertEquals(listOf("Fotos"), vm.folders.value.effectiveRoots)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `the picker browses into a folder and back up`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi().apply {
+            folderListings[""] = listOf("Fotos", "Familia")
+            folderListings["Fotos"] = listOf("Fotos/2024", "Fotos/Tapiz")
+        }
+        val vm = vm(api)
+        advanceUntilIdle()
+
+        vm.openBrowse(forIgnored = true)
+        advanceUntilIdle()
+        assertEquals(listOf("Fotos", "Familia"), vm.folders.value.browse?.folders)
+        assertTrue(vm.folders.value.browse?.forIgnored == true)
+
+        vm.browseInto("Fotos")
+        advanceUntilIdle()
+        assertEquals("Fotos", vm.folders.value.browse?.path)
+        assertEquals(listOf("Fotos/2024", "Fotos/Tapiz"), vm.folders.value.browse?.folders)
+        assertTrue(vm.folders.value.browse?.forIgnored == true)
+
+        vm.browseUp()
+        advanceUntilIdle()
+        assertEquals("", vm.folders.value.browse?.path)
+        assertEquals(listOf("", "Fotos", ""), api.browseCalls)
+
+        vm.closeBrowse()
+        assertNull(vm.folders.value.browse)
+        Dispatchers.resetMain()
+    }
+}
