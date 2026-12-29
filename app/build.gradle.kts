@@ -31,8 +31,8 @@ android {
         applicationId = "app.ocphotos"
         minSdk = 29
         targetSdk = 37
-        versionCode = 19
-        versionName = "0.2.21"
+        versionCode = 20
+        versionName = "0.2.22"
     }
 
     buildTypes {

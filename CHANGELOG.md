@@ -5,6 +5,11 @@ sixteen entries after the fact, their notes are left where they were written at 
 time, on [the GitHub release of each tag](https://github.com/gnacho/ocphotos-android/releases).
 From 0.2.19 on, CI refuses a build whose version has no entry here.
 
+## 0.2.22 (2026-12-29)
+
+- The viewer shows a spinner while the saved library loads instead of "Photo not found" for a few seconds, and no longer shows the first photo when the requested one is missing (#63).
+- Full-screen photos use the JPEG preview from the backend, so HEIC/HEIF photos display and load faster.
+
 ## 0.2.21 (2026-12-29)
 
 - Sync works again on large libraries: stale assets are deleted in chunks instead of one statement with every id, which broke past ~999 photos (#60).
