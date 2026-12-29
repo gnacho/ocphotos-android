@@ -13,11 +13,25 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ViewerViewModelTest {
+
+    @Test
+    fun `ready stays false until the timeline emits`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val dao = FakeAssetDao()
+        dao.items[1] = assetDto(1, 100).toEntity()
+        val vm = ViewerViewModel(buildRepository(FakePhotosApi(), dao), 1)
+
+        assertFalse(vm.ready.value)
+        advanceUntilIdle()
+        assertTrue(vm.ready.value)
+        Dispatchers.resetMain()
+    }
 
     @Test
     fun `toggle favorite calls api`() = runTest {

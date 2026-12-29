@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import app.ocphotos.util.UiError
@@ -21,9 +22,16 @@ class ViewerViewModel(
     val assetId: Long,
 ) : ViewModel() {
 
+    // Room loads the whole 64k-row mirror before emitting, and the screen used the
+    // initial empty value as "photo not found". Track the first emission so it can
+    // show a spinner meanwhile.
+    private val _ready = MutableStateFlow(false)
+    val ready: StateFlow<Boolean> = _ready.asStateFlow()
+
     // The swipe surface: every timeline asset, in the same order as the timeline.
     // The initial page is derived from assetId in the screen.
     val assets: StateFlow<List<AssetEntity>> = repository.timeline
+        .onEach { _ready.value = true }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _albums = MutableStateFlow<List<AlbumEntity>>(emptyList())

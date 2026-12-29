@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -86,6 +87,7 @@ fun ViewerScreen(
     onClose: () -> Unit,
 ) {
     val assets by viewModel.assets.collectAsState()
+    val ready by viewModel.ready.collectAsState()
     val albums by viewModel.albums.collectAsState()
     val tags by viewModel.tags.collectAsState()
     val repo = LocalRepository.current
@@ -118,12 +120,22 @@ fun ViewerScreen(
 
     if (assets.isEmpty()) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.viewer_not_found), color = Color.White)
+            if (ready) {
+                Text(stringResource(R.string.viewer_not_found), color = Color.White)
+            } else {
+                CircularProgressIndicator(color = Color.White)
+            }
         }
         return
     }
 
-    val startIndex = assets.indexOfFirst { it.id == viewModel.assetId }.coerceAtLeast(0)
+    val startIndex = assets.indexOfFirst { it.id == viewModel.assetId }
+    if (startIndex < 0) {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.viewer_not_found), color = Color.White)
+        }
+        return
+    }
     val pagerState = rememberPagerState(initialPage = startIndex, pageCount = { assets.size })
     val currentAsset = assets[pagerState.currentPage]
 
@@ -143,8 +155,11 @@ fun ViewerScreen(
             if (asset.mediaType == "video") {
                 VideoPlayer(viewModel = viewModel, asset = asset, origin = origin)
             } else {
+                // JPEG preview from the backend instead of the original: a HEIC
+                // original can fail to decode and a multi-MB file is unnecessary
+                // for the screen. This is what the web viewer requests too.
                 AsyncImage(
-                    model = origin?.let { repo.originalUrl(asset.id) },
+                    model = origin?.let { repo.thumbUrl(asset.id, 2048) },
                     contentDescription = asset.filename,
                     modifier = Modifier
                         .fillMaxSize()
