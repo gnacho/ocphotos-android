@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -49,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -126,6 +128,13 @@ private val sectionGroups = listOf(
 )
 
 private val sections = sectionGroups.flatMap { it.items }
+
+/** Drawer width: at most 80% of the screen, and never wider than the Material maximum. */
+internal const val DRAWER_MAX_WIDTH_DP = 360f
+internal const val DRAWER_WIDTH_FRACTION = 0.8f
+
+internal fun drawerWidthDp(screenWidthDp: Float): Float =
+    minOf(screenWidthDp * DRAWER_WIDTH_FRACTION, DRAWER_MAX_WIDTH_DP)
 
 @StringRes
 private fun titleFor(route: String?): Int = when {
@@ -226,7 +235,8 @@ class MainActivity : ComponentActivity() {
             drawerState = drawerState,
             gesturesEnabled = !isViewer,
             drawerContent = {
-                ModalDrawerSheet {
+                val screenWidthDp = LocalConfiguration.current.screenWidthDp
+                ModalDrawerSheet(modifier = Modifier.width(drawerWidthDp(screenWidthDp.toFloat()).dp)) {
                     // The sheet does not scroll on its own: with ten sections plus
                     // Settings and Sign out the list is taller than a phone and
                     // stopped at Explore, leaving the last two rows unreachable (#69).
