@@ -43,7 +43,7 @@ import retrofit2.Response
 class FakeAssetDao : AssetDao {
     val items = LinkedHashMap<Long, AssetEntity>()
     var clearCalls = 0
-    val deleteMissingCalls = mutableListOf<List<Long>>()
+    val deleteByIdsCalls = mutableListOf<List<Long>>()
     var lastUpsert: List<AssetEntity> = emptyList()
     val favoriteSetCalls = mutableListOf<Pair<Long, Boolean>>()
     val archivedSetCalls = mutableListOf<Pair<Long, Boolean>>()
@@ -80,9 +80,11 @@ class FakeAssetDao : AssetDao {
         items[id]?.let { items[id] = it.copy(archived = value) }
     }
 
-    override suspend fun deleteMissing(ids: List<Long>) {
-        deleteMissingCalls += ids
-        items.keys.retainAll(ids.toSet())
+    override suspend fun allIds(): List<Long> = items.keys.toList()
+
+    override suspend fun deleteByIds(ids: List<Long>) {
+        deleteByIdsCalls += ids
+        ids.forEach { items.remove(it) }
     }
 
     override suspend fun clear() {

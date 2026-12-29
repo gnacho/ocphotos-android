@@ -28,9 +28,8 @@ class SyncEngineTest {
         assertEquals(1200, dao.items.size)
         // The full list is upserted (not just the last page).
         assertEquals(1200, dao.lastUpsert.size)
-        // One reconciliation call with all ids.
-        assertEquals(1, dao.deleteMissingCalls.size)
-        assertEquals(1200, dao.deleteMissingCalls[0].size)
+        // Nothing is stale, so no delete statement is issued.
+        assertTrue(dao.deleteByIdsCalls.isEmpty())
     }
 
     @Test
@@ -42,11 +41,11 @@ class SyncEngineTest {
 
         assertEquals(0, count)
         assertEquals(1, dao.clearCalls)
-        assertTrue(dao.deleteMissingCalls.isEmpty())
+        assertTrue(dao.deleteByIdsCalls.isEmpty())
     }
 
     @Test
-    fun `deleteMissing removes assets no longer present`() = runTest {
+    fun `stale assets are deleted by id`() = runTest {
         val api = FakePhotosApi()
         api.all.addAll(listOf(assetDto(1, 100), assetDto(2, 90)))
         val dao = FakeAssetDao()
@@ -57,7 +56,22 @@ class SyncEngineTest {
 
         assertEquals(2, dao.items.size)
         assertTrue(999L !in dao.items)
-        assertEquals(1, dao.deleteMissingCalls.size)
-        assertEquals(setOf(1L, 2L), dao.deleteMissingCalls[0].toSet())
+        assertEquals(listOf(listOf(999L)), dao.deleteByIdsCalls)
+    }
+
+    @Test
+    fun `deletes stale assets in bounded chunks so SQLite variables stay under its limit`() = runTest {
+        // Regression #60: one DELETE ... WHERE id NOT IN (64263 ids) exceeded the
+        // bound variables in a statement and failed every sync of a large library.
+        val api = FakePhotosApi()
+        api.all.addAll(listOf(assetDto(1, 100), assetDto(2, 90)))
+        val dao = FakeAssetDao()
+        (1000L..2199L).forEach { dao.items[it] = assetDto(it, 10).toEntity() }
+
+        engine(api, dao).fullSync()
+
+        assertEquals(setOf(1L, 2L), dao.items.keys)
+        assertEquals(listOf(500, 500, 200), dao.deleteByIdsCalls.map { it.size })
+        assertEquals(1200, dao.deleteByIdsCalls.flatten().toSet().size)
     }
 }
