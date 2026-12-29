@@ -5,6 +5,10 @@ sixteen entries after the fact, their notes are left where they were written at 
 time, on [the GitHub release of each tag](https://github.com/gnacho/ocphotos-android/releases).
 From 0.2.19 on, CI refuses a build whose version has no entry here.
 
+## 0.2.21 (2026-12-29)
+
+- Sync works again on large libraries: stale assets are deleted in chunks instead of one statement with every id, which broke past ~999 photos (#60).
+
 ## 0.2.20 (2026-12-29)
 
 - Signing in to a server on the local network timed out on Android 17 because the
