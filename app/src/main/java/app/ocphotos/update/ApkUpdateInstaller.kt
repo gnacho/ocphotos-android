@@ -1,10 +1,13 @@
 package app.ocphotos.update
 
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.net.toUri
+import android.content.pm.PackageInstaller
 import android.provider.Settings
-import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
+import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -101,11 +104,33 @@ class ApkUpdateInstaller(
     override fun install(version: String) {
         val file = File(File(context.cacheDir, DIRECTORY), apkName(version))
         if (!file.exists()) return
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", file)
-        val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, APK_MIME)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        // A PackageInstaller session instead of ACTION_VIEW: the latter opens the
+        // Google Package Installer and its Play Protect "analyse this app?" prompt
+        // on every update (#80). The session still shows the system confirmation,
+        // without the analyser, like F-Droid and Obtainium.
+        val installer = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            .apply { setSize(file.length()) }
+        val sessionId = installer.createSession(params)
+        val session = installer.openSession(sessionId)
+        try {
+            session.openWrite("base.apk", 0, file.length()).use { out ->
+                file.inputStream().use { input -> input.copyTo(out) }
+                session.fsync(out)
+            }
+        } catch (e: Throwable) {
+            session.abandon()
+            throw e
+        }
+        val status = Intent(context, UpdateInstallReceiver::class.java).setPackage(context.packageName)
+        val pending = PendingIntent.getBroadcast(
+            context,
+            sessionId,
+            status,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+        session.commit(pending.intentSender)
+        session.close()
     }
 
     override fun downloaded(): DownloadedUpdate? {
@@ -126,14 +151,27 @@ class ApkUpdateInstaller(
 
         private const val DIRECTORY = "updates"
         private const val PREFIX = "update-"
-        private const val APK_MIME = "application/vnd.android.package-archive"
         private const val EMIT_INTERVAL_MS = 100L
         private const val BUFFER_SIZE = 64 * 1024
     }
 }
 
-/** The provider the system installer reads the downloaded APK through. */
-class UpdateFileProvider : FileProvider()
+/**
+ * Receives the PackageInstaller session status. STATUS_PENDING_USER_ACTION carries the intent of
+ * the system confirmation screen, which has to be started from an activity context with
+ * NEW_TASK; afterwards the installer reports success or failure here.
+ */
+class UpdateInstallReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) return
+        val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
+            ?: return
+        runCatching {
+            context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}
 
 /** The name the APK of [version] is kept as. */
 internal fun apkName(version: String): String = "update-$version.apk"

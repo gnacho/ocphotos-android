@@ -27,16 +27,10 @@
             </intent-filter>
         </activity>
 
-        <!-- The downloaded update APK, read only by the system installer. -->
-        <provider
-            android:name=".update.UpdateFileProvider"
-            android:authorities="${applicationId}.updates"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/update_paths" />
-        </provider>
+        <!-- Session status of the in-app updater (PackageInstaller). -->
+        <receiver
+            android:name=".update.UpdateInstallReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>
