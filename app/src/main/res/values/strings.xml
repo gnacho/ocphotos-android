@@ -109,6 +109,7 @@
     <string name="settings_browse">Browse folders</string>
     <string name="settings_add_folder">Add folder</string>
     <string name="settings_last_scan">Last scan: %1$s</string>
+    <string name="settings_updating_library">Updating the library…</string>
 
     <!-- Sign out -->
     <string name="signout_title">Sign out?</string>

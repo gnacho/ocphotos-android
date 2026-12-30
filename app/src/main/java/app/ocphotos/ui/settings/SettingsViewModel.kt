@@ -10,6 +10,8 @@ import app.ocphotos.data.settings.SettingsStore
 import app.ocphotos.data.settings.ThemeMode
 import app.ocphotos.util.UiError
 import app.ocphotos.util.friendlyError
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import retrofit2.HttpException
 
 /**
@@ -56,6 +59,8 @@ data class FoldersUiState(
     val effectiveRoots: List<String> = emptyList(),
     val defaultRoot: String = "",
     val lastScanAt: Long? = null,
+    /** True while the scan queued by a save has not finished yet. */
+    val updating: Boolean = false,
     val browse: BrowseState? = null,
 ) {
     val changed: Boolean get() = roots != savedRoots || ignored != savedIgnored
@@ -239,6 +244,9 @@ class SettingsViewModel(
                         lastScanAt = s.lastScanAt,
                     )
                 }
+                // The backend queues a scan after the save; until it finishes the gallery
+                // keeps showing the photos of a folder that was just ignored (#82).
+                awaitScan(repo, s.lastScanAt)
             } catch (e: Throwable) {
                 val code = (e as? HttpException)?.code()
                 _folders.update {
@@ -254,6 +262,53 @@ class SettingsViewModel(
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * Waits for the scan queued by a save to finish (lastScanAt advances), showing the
+     * updating state, and then syncs the local mirror so the gallery drops the photos
+     * that are no longer scanned. Gives up quietly after SCAN_WAIT_MS: the background
+     * sync will still pick the change up.
+     */
+    private fun awaitScan(repo: PhotosRepository, previous: Long?) {
+        _folders.update { it.copy(updating = true) }
+        viewModelScope.launch {
+            // withTimeoutOrNull, not a wall-clock deadline: the timeout has to follow the
+            // coroutine clock so tests do not wait three real minutes.
+            val finished = withTimeoutOrNull(SCAN_WAIT_MS) {
+                while (true) {
+                    delay(SCAN_POLL_MS)
+                    val s = try {
+                        repo.photoSettings()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        continue
+                    }
+                    if (s.lastScanAt != null && s.lastScanAt != previous) {
+                        // The scan finished: refresh Room before saying so, so the gallery
+                        // already reflects the change when the user goes back to it.
+                        try {
+                            repo.sync()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // The mirror catches up on the next sync; the setting is stored.
+                        }
+                        val effective = s.effectiveScanRoots.ifEmpty { listOf(s.defaultScanRoot) }
+                        _folders.update {
+                            it.copy(
+                                updating = false,
+                                lastScanAt = s.lastScanAt,
+                                effectiveRoots = effective,
+                            )
+                        }
+                        return@withTimeoutOrNull Unit
+                    }
+                }
+            }
+            if (finished == null) _folders.update { it.copy(updating = false) }
         }
     }
 
@@ -319,6 +374,9 @@ class SettingsViewModel(
     }
 
     companion object {
+        private const val SCAN_POLL_MS = 2_000L
+        private const val SCAN_WAIT_MS = 3 * 60_000L
+
         fun factory(store: SettingsStore, repository: PhotosRepository? = null) = viewModelFactory {
             initializer { SettingsViewModel(store, repository) }
         }

@@ -165,6 +165,7 @@ class FakePhotosApi : PhotosApi {
         archived: Int?,
         q: String?,
     ): AssetsResponse {
+        assetPages++
         onAssets()
         failAssetsWithStatus?.let { throw httpError(it) }
         if (failAssets) throw RuntimeException("boom")
@@ -234,13 +235,17 @@ class FakePhotosApi : PhotosApi {
     override suspend fun rescan(): RescanResponse = RescanResponse("ok")
 
     var photoSettingsResult = PhotoSettingsDto()
+    /** Optional answers served one per settings() call before photoSettingsResult. */
+    val settingsQueue = ArrayDeque<PhotoSettingsDto>()
     val savedSettingsCalls = mutableListOf<Pair<List<String>, List<String>>>()
     var putSettingsResult: PhotoSettingsDto? = null
     var putSettingsErrorStatus: Int? = null
     val folderListings = mutableMapOf<String, List<String>>()
     val browseCalls = mutableListOf<String>()
+    var assetPages = 0
 
-    override suspend fun settings(): PhotoSettingsDto = photoSettingsResult
+    override suspend fun settings(): PhotoSettingsDto =
+        settingsQueue.removeFirstOrNull() ?: photoSettingsResult
 
     override suspend fun putSettings(body: SettingsUpdateBody): PhotoSettingsDto {
         savedSettingsCalls += body.scanRoots to body.ignoredFolders
