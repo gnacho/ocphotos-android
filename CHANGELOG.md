@@ -5,6 +5,11 @@ sixteen entries after the fact, their notes are left where they were written at 
 time, on [the GitHub release of each tag](https://github.com/gnacho/ocphotos-android/releases).
 From 0.2.19 on, CI refuses a build whose version has no entry here.
 
+## 0.2.27 (2026-12-30)
+
+- The in-app updater installs through a system PackageInstaller session, so the update confirmation no longer goes through the Google Play Protect "analyse this app?" prompt on every release (#80).
+- Saving the photo folders shows "Updating the library..." until the scan it queues has finished, then syncs the gallery (#82).
+
 ## 0.2.26 (2026-12-30)
 
 - The navigation drawer is at most 80% of the screen wide, so the gallery stays visible behind it on narrow phones (foldables closed), and it keeps the 360dp cap on wide screens (#77).
