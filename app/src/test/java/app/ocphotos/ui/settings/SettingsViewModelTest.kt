@@ -13,6 +13,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -195,6 +196,53 @@ class SettingsViewModelTest {
         vm.save()
         advanceUntilIdle()
         assertEquals(FolderError.CHECK_FAILED, vm.folders.value.saveError)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `save shows updating until the scan finishes and then syncs the mirror`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi().apply {
+            photoSettingsResult = PhotoSettingsDto(
+                scanRoots = listOf("Fotos"),
+                effectiveScanRoots = listOf("Fotos"),
+                defaultScanRoot = "Fotos",
+                lastScanAt = 100,
+            )
+            putSettingsResult = PhotoSettingsDto(
+                scanRoots = listOf("Fotos"),
+                ignoredFolders = listOf("Fotos/Tapiz"),
+                effectiveScanRoots = listOf("Fotos"),
+                defaultScanRoot = "Fotos",
+                lastScanAt = 100,
+            )
+        }
+        val vm = vm(api)
+        advanceUntilIdle()
+
+        vm.addIgnored("Fotos/Tapiz")
+        vm.save()
+        advanceTimeBy(500)
+        // Saved, but the scan the save queued has not finished: the indicator is on.
+        assertTrue(vm.folders.value.updating)
+        assertTrue(vm.folders.value.saved)
+
+        // The scan finishes (lastScanAt moves forward).
+        api.settingsQueue.add(
+            PhotoSettingsDto(
+                scanRoots = listOf("Fotos"),
+                ignoredFolders = listOf("Fotos/Tapiz"),
+                effectiveScanRoots = listOf("Fotos"),
+                defaultScanRoot = "Fotos",
+                lastScanAt = 200,
+            )
+        )
+        advanceUntilIdle()
+
+        val state = vm.folders.value
+        assertFalse(state.updating)
+        assertEquals(200L, state.lastScanAt)
+        assertTrue("the local mirror should be synced after the scan", api.assetPages > 0)
         Dispatchers.resetMain()
     }
 

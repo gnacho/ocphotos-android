@@ -107,6 +107,7 @@
     <string name="settings_browse">Examinar carpetas</string>
     <string name="settings_add_folder">Añadir carpeta</string>
     <string name="settings_last_scan">Último escaneo: %1$s</string>
+    <string name="settings_updating_library">Actualizando la biblioteca…</string>
 
     <!-- Cerrar sesión -->
     <string name="signout_title">¿Cerrar sesión?</string>
