@@ -1,6 +1,9 @@
 package app.ocphotos.ui.viewer
 
 import android.app.Activity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -33,6 +36,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -67,24 +71,25 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import app.ocphotos.data.download.MediaStoreSaver
 import app.ocphotos.data.local.AlbumEntity
 import app.ocphotos.data.local.AssetEntity
 import app.ocphotos.ui.components.LocalRepository
 import app.ocphotos.util.ByteFormat
 import app.ocphotos.util.TimeFormat
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 import androidx.compose.ui.res.stringResource
 import app.ocphotos.R
 import app.ocphotos.ui.components.asText
@@ -106,6 +111,8 @@ fun ViewerScreen(
     // The one zoomed photo of the pager, by asset id. Every other page is at 1x.
     var zoom by remember { mutableStateOf<Pair<Long, ViewerTransform>?>(null) }
     var savedPath by remember { mutableStateOf<String?>(null) }
+    // A single tap on the photo hides the top and bottom bars and the system bars (#96).
+    var barsVisible by remember { mutableStateOf(true) }
     var downloadError by remember { mutableStateOf<app.ocphotos.util.UiError?>(null) }
 
     // The viewer is black whatever the theme: light system bar icons while it
@@ -119,6 +126,7 @@ fun ViewerScreen(
         controller?.isAppearanceLightStatusBars = false
         controller?.isAppearanceLightNavigationBars = false
         onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
             if (controller != null && lightStatus != null && lightNav != null) {
                 controller.isAppearanceLightStatusBars = lightStatus
                 controller.isAppearanceLightNavigationBars = lightNav
@@ -126,9 +134,30 @@ fun ViewerScreen(
         }
     }
 
-    if (assets.isEmpty()) {
+    LaunchedEffect(view, barsVisible) {
+        val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        if (barsVisible) {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    // The opened photo is looked up once. If it later leaves the list (archived from the
+    // timeline) the pager stays on the same index, which is now its neighbour.
+    var startIndex by remember { mutableStateOf<Int?>(null) }
+    if (startIndex == null && ready && assets.isNotEmpty()) {
+        startIndex = assets.indexOfFirst { it.id == viewModel.assetId }
+    }
+    val opened = startIndex?.let { it >= 0 } == true
+    LaunchedEffect(opened, assets.isEmpty()) { if (opened && assets.isEmpty()) onClose() }
+
+    val start = startIndex
+    if (assets.isEmpty() || start == null || start < 0) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-            if (ready) {
+            if (ready && !opened) {
                 Text(stringResource(R.string.viewer_not_found), color = Color.White)
             } else {
                 CircularProgressIndicator(color = Color.White)
@@ -136,23 +165,15 @@ fun ViewerScreen(
         }
         return
     }
-
-    val startIndex = assets.indexOfFirst { it.id == viewModel.assetId }
-    if (startIndex < 0) {
-        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.viewer_not_found), color = Color.White)
-        }
-        return
-    }
-    val pagerState = rememberPagerState(initialPage = startIndex, pageCount = { assets.size })
-    val currentAsset = assets[pagerState.currentPage]
+    val pagerState = rememberPagerState(initialPage = start, pageCount = { assets.size })
+    val currentAsset = assets[pagerState.currentPage.coerceAtMost(assets.lastIndex)]
 
     var showTags by remember { mutableStateOf(false) }
     var showAlbums by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
 
-    LaunchedEffect(pagerState.currentPage) {
-        viewModel.loadTags(assets[pagerState.currentPage])
+    LaunchedEffect(currentAsset.id) {
+        viewModel.loadTags(currentAsset)
     }
     val settledId = assets.getOrNull(pagerState.settledPage)?.id
     LaunchedEffect(settledId) { if (zoom?.first != settledId) zoom = null }
@@ -173,92 +194,111 @@ fun ViewerScreen(
                     onTransform = {
                         if (it.isZoomed) zoom = asset.id to it else if (zoom?.first == asset.id) zoom = null
                     },
+                    pagerMoving = { pagerState.isScrollInProgress },
+                    onTap = { barsVisible = !barsVisible },
                 )
             }
         }
 
         // Top bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.6f))
-                .statusBarsPadding()
-                .padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onClose) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_close), tint = Color.White)
-            }
-            Text(
-                text = currentAsset.filename,
-                color = Color.White,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-            )
-        }
-
-        // Bottom bar
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.6f))
-                .navigationBarsPadding()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            IconButton(onClick = { viewModel.toggleFavorite(currentAsset) }) {
-                Icon(
-                    if (currentAsset.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = stringResource(R.string.cd_favorite),
-                    tint = if (currentAsset.favorite) Color(0xFFFF4081) else Color.White,
+        AnimatedVisibility(visible = barsVisible, enter = fadeIn(), exit = fadeOut()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .statusBarsPadding()
+                    .padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_close), tint = Color.White)
+                }
+                Text(
+                    text = currentAsset.filename,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
                 )
             }
-            IconButton(onClick = { viewModel.toggleArchived(currentAsset) }) {
-                Icon(Icons.Filled.Archive, contentDescription = stringResource(R.string.viewer_archive), tint = Color.White)
-            }
-            IconButton(onClick = { showTags = true }) {
-                Icon(Icons.Filled.Sell, contentDescription = stringResource(R.string.viewer_tags), tint = Color.White)
-            }
-            IconButton(onClick = { showAlbums = true }) {
-                Icon(Icons.Filled.PhotoAlbum, contentDescription = stringResource(R.string.viewer_add_to_album), tint = Color.White)
-            }
-            IconButton(onClick = {
-                scope.launch {
-                    val result = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val dir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES)
-                                ?: context.cacheDir
-                            repo.downloadOriginal(currentAsset.id, File(dir, currentAsset.filename))
-                        }
-                    }
-                    result.fold(
-                        onSuccess = { savedPath = it.parent.toString() },
-                        onFailure = { downloadError = app.ocphotos.util.friendlyError(it) },
-                    )
-                }
-            }) {
-                Icon(Icons.Filled.FileDownload, contentDescription = stringResource(R.string.viewer_download), tint = Color.White)
-            }
-            IconButton(onClick = { showInfo = true }) {
-                Icon(Icons.Filled.Info, contentDescription = stringResource(R.string.viewer_info), tint = Color.White)
-            }
         }
 
-        // Caption
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 56.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        // Bottom bar and caption
+        AnimatedVisibility(
+            visible = barsVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            Text(
-                text = TimeFormat.formatShortDate(currentAsset.takenAt) +
-                    if (currentAsset.camera != null) " \u00B7 ${currentAsset.camera}" else "",
-                color = Color.White,
-                style = MaterialTheme.typography.bodySmall,
-            )
+            Box(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .navigationBarsPadding()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    IconButton(onClick = { viewModel.toggleFavorite(currentAsset) }) {
+                        Icon(
+                            if (currentAsset.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = stringResource(R.string.cd_favorite),
+                            tint = if (currentAsset.favorite) Color(0xFFFF4081) else Color.White,
+                        )
+                    }
+                    IconButton(onClick = { viewModel.toggleArchived(currentAsset) }) {
+                        Icon(
+                            if (currentAsset.archived) Icons.Filled.Unarchive else Icons.Filled.Archive,
+                            contentDescription = stringResource(
+                                if (currentAsset.archived) R.string.viewer_unarchive else R.string.viewer_archive,
+                            ),
+                            tint = Color.White,
+                        )
+                    }
+                    IconButton(onClick = { showTags = true }) {
+                        Icon(Icons.Filled.Sell, contentDescription = stringResource(R.string.viewer_tags), tint = Color.White)
+                    }
+                    IconButton(onClick = { showAlbums = true }) {
+                        Icon(Icons.Filled.PhotoAlbum, contentDescription = stringResource(R.string.viewer_add_to_album), tint = Color.White)
+                    }
+                    IconButton(onClick = {
+                        val asset = currentAsset
+                        scope.launch {
+                            // Into Pictures/ocphotos through MediaStore, so the gallery sees it (#95).
+                            val result = runCatching {
+                                MediaStoreSaver(context.contentResolver).save(asset.filename, asset.mediaType) {
+                                    repo.downloadOriginal(asset.id, it)
+                                }
+                            }
+                            result.fold(
+                                onSuccess = { savedPath = it.location },
+                                onFailure = { downloadError = app.ocphotos.util.friendlyError(it) },
+                            )
+                        }
+                    }) {
+                        Icon(Icons.Filled.FileDownload, contentDescription = stringResource(R.string.viewer_download), tint = Color.White)
+                    }
+                    IconButton(onClick = { showInfo = true }) {
+                        Icon(Icons.Filled.Info, contentDescription = stringResource(R.string.viewer_info), tint = Color.White)
+                    }
+                }
+
+                // Caption
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 56.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = TimeFormat.formatShortDate(currentAsset.takenAt) +
+                            if (currentAsset.camera != null) " \u00B7 ${currentAsset.camera}" else "",
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         }
 
         // Messages are resolved in composition (stringResource) so they follow the
@@ -266,6 +306,16 @@ fun ViewerScreen(
         val savedMessage = savedPath?.let { stringResource(R.string.viewer_saved_to, it) }
         val errorMessage = downloadError?.let {
             stringResource(R.string.viewer_download_failed, it.asText())
+        }
+        // Failed actions (#90). Resolved when shown, the flow outlives any composition.
+        val resources by rememberUpdatedState(LocalResources.current)
+        LaunchedEffect(viewModel) {
+            viewModel.messages.collect { message ->
+                val res = resources
+                val error = message.error
+                val detail = if (error.arg == null) res.getString(error.messageRes) else res.getString(error.messageRes, error.arg)
+                snackbarHostState.showSnackbar(res.getString(message.messageRes, detail))
+            }
         }
         LaunchedEffect(savedMessage, errorMessage) {
             val message = savedMessage ?: errorMessage
@@ -313,6 +363,8 @@ private fun ZoomableImage(
     contentDescription: String,
     transform: () -> ViewerTransform,
     onTransform: (ViewerTransform) -> Unit,
+    pagerMoving: () -> Boolean,
+    onTap: () -> Unit,
 ) {
     var viewport by remember { mutableStateOf(Size.Zero) }
     var decodedSize by remember(model) { mutableStateOf<Size?>(null) }
@@ -327,7 +379,7 @@ private fun ZoomableImage(
             .clipToBounds()
             .onSizeChanged { viewport = it.toSize() }
             .pointerInput(model) {
-                detectZoomAndPan(transform, onTransform) { currentContentSize }
+                detectZoomAndPan(transform, onTransform, { currentContentSize }, pagerMoving, onTap)
             },
     ) {
         AsyncImage(
@@ -352,20 +404,29 @@ private fun ZoomableImage(
  * Pinch zooms and pans. A one-finger drag pans the zoomed image in both axes; at 1x, or
  * when the zoomed image is already at its horizontal edge, it is left to the pager so the
  * swipe between photos keeps working.
+ *
+ * A press that neither moves past the touch slop nor adds a finger is a tap (#96): a
+ * second one within the double tap timeout zooms, otherwise [onTap] runs. A press that
+ * lands while the pager is still moving only stops the fling and is not a tap.
  */
 private suspend fun PointerInputScope.detectZoomAndPan(
     transform: () -> ViewerTransform,
     onTransform: (ViewerTransform) -> Unit,
     contentSize: () -> Size,
+    pagerMoving: () -> Boolean,
+    onTap: () -> Unit,
 ) {
     awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false)
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val stoppedFling = pagerMoving()
         var pinched = false
         var owner: DragOwner? = null
         var dragged = Offset.Zero
+        var lastUptime = down.uptimeMillis
         do {
             val event = awaitPointerEvent()
             val pressed = event.changes.count { it.pressed }
+            lastUptime = event.changes.maxOf { it.uptimeMillis }
             val viewport = size.toSize()
             if (pressed > 1) {
                 pinched = true
@@ -396,6 +457,31 @@ private suspend fun PointerInputScope.detectZoomAndPan(
                 }
             }
         } while (pressed > 0)
+
+        val tapped = !stoppedFling && !pinched && owner == null &&
+            lastUptime - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis
+        if (!tapped) return@awaitEachGesture
+
+        val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
+            awaitFirstDown(requireUnconsumed = false)
+        }
+        if (second == null) {
+            onTap()
+            return@awaitEachGesture
+        }
+        // The second press only zooms if it is a tap too; a drag is left to the pager.
+        var secondIsTap = true
+        do {
+            val event = awaitPointerEvent()
+            if (event.changes.size > 1 ||
+                event.changes.any { (it.position - second.position).getDistance() > viewConfiguration.touchSlop }
+            ) {
+                secondIsTap = false
+            }
+        } while (event.changes.any { it.pressed })
+        if (secondIsTap) {
+            onTransform(transform().toggleZoom(second.position, size.toSize(), contentSize()))
+        }
     }
 }
 

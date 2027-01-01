@@ -159,6 +159,8 @@ class FakePhotosApi : PhotosApi {
     var assetTagsResult = listOf<String>()
     var albumsResult = listOf<AlbumDto>()
 
+    // When set, the viewer actions (favorite, archive, tags, add to album) throw it.
+    var failActions: Throwable? = null
     val favoriteCalls = mutableListOf<Pair<Long, Boolean>>()
     val archiveCalls = mutableListOf<Pair<Long, Boolean>>()
     val addTagCalls = mutableListOf<Pair<Long, String>>()
@@ -195,10 +197,12 @@ class FakePhotosApi : PhotosApi {
 
     override suspend fun favorite(id: Long, body: FavoriteBody) {
         favoriteCalls += id to body.favorite
+        failActions?.let { throw it }
     }
 
     override suspend fun archive(id: Long, body: ArchiveBody) {
         archiveCalls += id to body.archived
+        failActions?.let { throw it }
     }
 
     override suspend fun duplicates(): DuplicatesResponse = DuplicatesResponse()
@@ -252,10 +256,12 @@ class FakePhotosApi : PhotosApi {
 
     override suspend fun addTag(id: Long, body: AddTagBody) {
         addTagCalls += id to body.tag
+        failActions?.let { throw it }
     }
 
     override suspend fun removeTag(id: Long, tag: String) {
         removeTagCalls += id to tag
+        failActions?.let { throw it }
     }
 
     override suspend fun folders(path: String?): FoldersResponse = FoldersResponse()
@@ -270,7 +276,9 @@ class FakePhotosApi : PhotosApi {
 
     override suspend fun albumAssets(id: Long): AssetsResponse = AssetsResponse()
 
-    override suspend fun addToAlbum(id: Long, body: AddToAlbumBody) {}
+    override suspend fun addToAlbum(id: Long, body: AddToAlbumBody) {
+        failActions?.let { throw it }
+    }
 
     override suspend fun removeFromAlbum(id: Long, assetId: Long) {}
 
