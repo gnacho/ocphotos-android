@@ -51,6 +51,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -298,7 +300,7 @@ fun MapScreen(
         skipHiddenState = false,
     )
     val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
-    // ViewModel -> sheet: a new place, back, or the close button.
+    // ViewModel -> sheet: a new place, back, or the close accessibility action.
     LaunchedEffect(selected != null, sheetExpanded) {
         val target = sheetValue(selected != null, sheetExpanded)
         if (sheetState.currentValue != target || sheetState.targetValue != target) {
@@ -436,9 +438,15 @@ private fun PlaceSheet(
             ) {
                 BottomSheetDefaults.DragHandle()
             }
+            // No close button: dragging the sheet down or Back dismisses it. The
+            // action stays reachable for TalkBack as a custom action.
+            val closeLabel = stringResource(R.string.action_close)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+                    .semantics { customActions = listOf(CustomAccessibilityAction(closeLabel) { onClose(); true }) },
             ) {
                 Column(
                     Modifier
@@ -456,7 +464,6 @@ private fun PlaceSheet(
                 if (!expanded && assets.isNotEmpty()) {
                     TextButton(onClick = onToggle) { Text(stringResource(R.string.place_see_all)) }
                 }
-                TextButton(onClick = onClose) { Text(stringResource(R.string.action_close)) }
             }
         }
         Box(
