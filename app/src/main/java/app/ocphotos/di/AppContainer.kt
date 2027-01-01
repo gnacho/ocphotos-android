@@ -2,6 +2,7 @@ package app.ocphotos.di
 
 import android.content.Context
 import androidx.room.Room
+import app.ocphotos.BuildConfig
 import app.ocphotos.backup.AndroidMediaStoreSource
 import app.ocphotos.backup.CameraBackupEngine
 import app.ocphotos.backup.MediaStoreSource
@@ -17,9 +18,15 @@ import app.ocphotos.data.session.SessionStore
 import app.ocphotos.data.settings.DataStoreSettingsStore
 import app.ocphotos.data.settings.SettingsStore
 import app.ocphotos.update.ApkUpdateInstaller
+import app.ocphotos.update.ChannelUpdateRepository
+import app.ocphotos.update.DataStoreUpdateChannelStore
 import app.ocphotos.update.DataStoreUpdateStore
+import app.ocphotos.update.FdroidIndex
+import app.ocphotos.update.FdroidUpdateRepository
 import app.ocphotos.update.GitHubReleases
 import app.ocphotos.update.GitHubUpdateRepository
+import app.ocphotos.update.UpdateChannel
+import app.ocphotos.update.UpdateChannelStore
 import app.ocphotos.update.UpdateInstaller
 import app.ocphotos.update.UpdateRepository
 import coil3.ImageLoader
@@ -100,7 +107,8 @@ class AppContainer(context: Context) {
         placesCache = FilePlacesCache(File(appContext.cacheDir, "places.json")),
     )
 
-    // The updater talks to GitHub only: no credentials, no interceptors of the photos API.
+    // The updater talks to GitHub and the project's F-Droid repository only: no
+    // credentials, no interceptors of the photos API.
     private val updateHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -112,7 +120,34 @@ class AppContainer(context: Context) {
         ApkUpdateInstaller(appContext, updateHttpClient)
     }
 
+    /** The update channel the user chose (#116); the build's default until one is picked. */
+    val updateChannels: UpdateChannelStore by lazy {
+        DataStoreUpdateChannelStore(
+            appContext,
+            UpdateChannel.of(BuildConfig.UPDATE_CHANNEL_DEFAULT) ?: UpdateChannel.STABLE,
+        )
+    }
+
+    /**
+     * GitHub releases for the stable channel, every build in the project's F-Droid repository for
+     * the dev channel; both compared by versionCode.
+     */
     val updateRepository: UpdateRepository by lazy {
+        ChannelUpdateRepository(
+            channels = updateChannels,
+            stable = stableUpdateRepository,
+            dev = FdroidUpdateRepository(
+                fetchReleases = {
+                    withContext(Dispatchers.IO) {
+                        FdroidIndex.fetch(updateHttpClient, FDROID_REPO, appContext.packageName)
+                    }
+                },
+                store = DataStoreUpdateStore(appContext, prefix = "dev_"),
+            ),
+        )
+    }
+
+    private val stableUpdateRepository: UpdateRepository by lazy {
         GitHubUpdateRepository(
             fetchReleases = {
                 withContext(Dispatchers.IO) {
@@ -139,5 +174,8 @@ class AppContainer(context: Context) {
         /** The repository the app's releases are published from. */
         const val UPDATE_OWNER = "gnacho"
         const val UPDATE_REPO = "ocphotos-android"
+
+        /** The F-Droid repository the dev builds (and the stable releases) are published to. */
+        const val FDROID_REPO = "https://fdroid.cloudless.club/repo"
     }
 }

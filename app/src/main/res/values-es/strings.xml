@@ -218,6 +218,10 @@
     <string name="about_link_failed">No se pudo abrir el enlace</string>
 
     <!-- Actualizaciones -->
+    <string name="update_channel">Canal de actualizaciones</string>
+    <string name="update_channel_stable">Estable</string>
+    <string name="update_channel_dev">Dev</string>
+    <string name="update_channel_desc">Dev recibe builds de prueba, que pueden fallar. Volver a Estable no baja de versión: la app espera a la siguiente versión estable.</string>
     <string name="update_check">Buscar actualizaciones</string>
     <string name="update_checking">Comprobando…</string>
     <string name="update_available_row">Versión %1$s disponible</string>
@@ -234,7 +238,7 @@
     <string name="about_title">Acerca de</string>
     <string name="about_version">ocphotos %1$s (compilación %2$d)</string>
     <string name="about_copied">Versión copiada</string>
-    <string name="update_check_failed">No se pudo conectar con GitHub</string>
+    <string name="update_check_failed">No se pudo comprobar si hay actualizaciones</string>
     <string name="update_rate_limited">GitHub no acepta comprobaciones ahora mismo; inténtalo más tarde</string>
     <string name="update_download_failed">La descarga falló</string>
     <string name="update_permission_title">Permitir instalaciones</string>

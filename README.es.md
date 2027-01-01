@@ -74,6 +74,31 @@ a otro sin reinstalar.
 - `./gradlew :app:assembleRelease` (firmado si existe `keystore.properties`,
   sin firmar si no)
 
+## Canal dev
+
+Las builds de prueba son un canal de la misma app, no una app aparte: mismo
+paquete (`app.ocphotos`) y misma clave de release, así que se instalan encima
+de la estable y al revés. En Ajustes, "Canal de actualizaciones" elige dónde
+busca el actualizador interno:
+
+- **Estable** (por defecto): las releases de GitHub, como hasta ahora.
+- **Dev**: todas las builds de `app.ocphotos` del repositorio F-Droid de
+  arriba, estables y de prueba. Las de prueba pueden fallar. Volver a Estable
+  no baja de versión: la app espera a la siguiente versión estable.
+
+Las builds se comparan por versionCode, que se calcula desde el nombre de
+versión en todos los tipos de build: `((X*100 + Y)*1000 + Z)*1000 + n`, con
+n = 999 para la estable `X.Y.Z` y n = 1..998 para sus builds de prueba
+`X.Y.Z-dev.n`. Así 0.2.28 es 2028999, 0.2.28-dev.3 es 2028003 y una versión
+estable sustituye a todas las builds de prueba de su versión. F-Droid muestra
+las builds `-dev` en su canal Beta.
+
+- `./gradlew :app:assembleDev -PdevBuild=N` compila `<siguiente parche>-dev.N`
+  (tras versionName 0.2.27: 0.2.28-dev.N), una build release con R8, firmada
+  con la clave de release si existe `keystore.properties`
+- `scripts/publish-dev.sh [--no-deploy]` elige N según el repositorio F-Droid,
+  compila desde un árbol limpio, comprueba el firmante y la publica
+
 ## Uso
 
 Inicia sesión con la URL de tu servidor OpenCloud, tu usuario y una contraseña

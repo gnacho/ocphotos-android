@@ -220,6 +220,10 @@
     <string name="about_link_failed">Could not open the link</string>
 
     <!-- Updates -->
+    <string name="update_channel">Update channel</string>
+    <string name="update_channel_stable">Stable</string>
+    <string name="update_channel_dev">Dev</string>
+    <string name="update_channel_desc">Dev gets test builds, which may break. Going back to Stable does not downgrade: the app waits for the next stable release.</string>
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking…</string>
     <string name="update_available_row">Version %1$s available</string>
@@ -236,7 +240,7 @@
     <string name="about_title">About</string>
     <string name="about_version">ocphotos %1$s (build %2$d)</string>
     <string name="about_copied">Version copied</string>
-    <string name="update_check_failed">Could not reach GitHub</string>
+    <string name="update_check_failed">Could not check for updates</string>
     <string name="update_rate_limited">GitHub is not accepting checks right now; try again later</string>
     <string name="update_download_failed">The download failed</string>
     <string name="update_permission_title">Allow installs</string>

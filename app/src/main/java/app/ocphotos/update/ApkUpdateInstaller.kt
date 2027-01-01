@@ -20,7 +20,8 @@ import java.security.MessageDigest
 
 /**
  * Downloads the APK of a release into the app's cache and hands it to the system installer. Only
- * the assets of this repository's releases are downloaded, over HTTPS, and the file is kept only
+ * files under [downloadBases] are downloaded (this repository's GitHub releases and the project's
+ * F-Droid repository, which the dev channel reads), over HTTPS, and the file is kept only
  * when it matches the SHA-256 the release publishes for it.
  *
  * Installing a build signed with another key is refused by Android itself: the checksum only
@@ -29,7 +30,7 @@ import java.security.MessageDigest
 class ApkUpdateInstaller(
     private val context: Context,
     private val client: OkHttpClient,
-    private val downloadBase: String = DOWNLOAD_BASE,
+    private val downloadBases: List<String> = DOWNLOAD_BASES,
 ) : UpdateInstaller {
 
     override fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
@@ -44,7 +45,7 @@ class ApkUpdateInstaller(
 
     override fun download(release: AppRelease): Flow<UpdateDownloadProgress> = flow {
         val apk = release.apk ?: throw IOException("The release has no APK")
-        if (!apk.url.startsWith(downloadBase)) {
+        if (downloadBases.none { apk.url.startsWith(it) }) {
             throw IOException("Not an asset of this repository's releases")
         }
         val expected = apk.sha256 ?: throw IOException("The release publishes no checksum")
@@ -138,7 +139,10 @@ class ApkUpdateInstaller(
             ?.firstOrNull { versionOfApk(it.name) != null }
             ?: return null
         val version = versionOfApk(file.name) ?: return null
-        return DownloadedUpdate(version, file.length())
+        val code = runCatching {
+            context.packageManager.getPackageArchiveInfo(file.path, 0)?.longVersionCode
+        }.getOrNull()
+        return DownloadedUpdate(version, file.length(), code)
     }
 
     override fun deleteDownloaded() {
@@ -146,8 +150,11 @@ class ApkUpdateInstaller(
     }
 
     companion object {
-        /** Only assets of this repository's releases are downloaded. */
-        const val DOWNLOAD_BASE = "https://github.com/gnacho/ocphotos-android/releases/download/"
+        /** Only assets of this repository's releases and builds of the F-Droid repository are downloaded. */
+        val DOWNLOAD_BASES = listOf(
+            "https://github.com/gnacho/ocphotos-android/releases/download/",
+            "https://fdroid.cloudless.club/repo/",
+        )
 
         private const val DIRECTORY = "updates"
         private const val PREFIX = "update-"

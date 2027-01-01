@@ -12,6 +12,69 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Debug builds carry build metadata from git after a "+" (#114), e.g.
+// 0.2.27+dev.18.693cf30: commits since the last tag and the short commit, plus
+// ".dirty" with local changes. AppVersion ignores the "+" part, so the in-app
+// updater still compares against the release version. Release builds are untouched.
+fun debugVersionSuffix(): String {
+    val described = runCatching {
+        providers.exec {
+            commandLine("git", "describe", "--tags", "--long", "--always", "--dirty")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim()
+    }.getOrDefault("")
+    val m = Regex("""^.*-(\d+)-g([0-9a-f]+)(-dirty)?$""").find(described)
+    return when {
+        m != null -> "+dev.${m.groupValues[1]}.${m.groupValues[2]}" + if (m.groupValues[3].isNotEmpty()) ".dirty" else ""
+        described.matches(Regex("[0-9a-f]{7,}(-dirty)?")) -> "+dev.${described.replace("-dirty", ".dirty")}"
+        else -> "+dev"
+    }
+}
+
+// versionCode is derived from the version name for every build type (#116), so the stable
+// channel and the dev channel of the same package order correctly:
+//     code(X.Y.Z, n) = ((X * 100 + Y) * 1000 + Z) * 1000 + n
+// with n = 999 for the stable X.Y.Z and n = 1..998 for its dev builds X.Y.Z-dev.n. A stable
+// release therefore replaces every dev build of its version (0.2.28-dev.3 = 2028003 <
+// 0.2.28 = 2028999 < 0.2.29-dev.1 = 2029001). The app computes the same formula in
+// AppVersion.code() to compare builds; keep both in step.
+val stableBuild = 999
+
+fun versionCodeOf(version: String, n: Int): Int {
+    val parts = version.split('.').map {
+        it.toIntOrNull() ?: throw GradleException("versionName $version is not X.Y.Z")
+    }
+    if (parts.size != 3) throw GradleException("versionName $version is not X.Y.Z")
+    val (x, y, z) = parts
+    if (x < 0 || y !in 0..99 || z !in 0..999) {
+        throw GradleException("versionName $version is out of range: Y must be < 100 and Z < 1000")
+    }
+    if (n !in 1..stableBuild) throw GradleException("build number $n of $version is not in 1..$stableBuild")
+    val code = ((x * 100L + y) * 1000 + z) * 1000 + n
+    if (code > 2_100_000_000L) throw GradleException("versionCode $code of $version exceeds Android's limit")
+    return code.toInt()
+}
+
+/** The version after a release: the patch number plus one (0.2.27 -> 0.2.28). */
+fun nextVersion(version: String): String {
+    val parts = version.split('.')
+    val patch = parts.last().toIntOrNull() ?: throw GradleException("versionName $version is not X.Y.Z")
+    return (parts.dropLast(1) + (patch + 1).toString()).joinToString(".")
+}
+
+/**
+ * The dev build number n, from -PdevBuild=n. Only asked for when a dev task runs, so other builds
+ * do not need it.
+ */
+val devBuildNumber: Int? = (findProperty("devBuild") as String?)?.toIntOrNull()
+val devTaskRequested = gradle.startParameter.taskNames.any { it.contains("Dev", ignoreCase = false) }
+if (devTaskRequested && devBuildNumber == null) {
+    throw GradleException(
+        "The dev build needs its build number: ./gradlew :app:assembleDev -PdevBuild=N " +
+            "(scripts/publish-dev.sh computes N from the F-Droid repository)",
+    )
+}
+
 android {
     namespace = "app.ocphotos"
     compileSdk = 37
@@ -31,11 +94,16 @@ android {
         applicationId = "app.ocphotos"
         minSdk = 29
         targetSdk = 37
-        versionCode = 25
+        // The last release; the dev builds are named after the next one.
         versionName = "0.2.27"
+        versionCode = versionCodeOf(versionName!!, stableBuild)
+        buildConfigField("String", "UPDATE_CHANNEL_DEFAULT", "\"stable\"")
     }
 
     buildTypes {
+        debug {
+            versionNameSuffix = debugVersionSuffix()
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -46,6 +114,14 @@ android {
             if (keystoreProps.isNotEmpty()) {
                 signingConfig = signingConfigs.getByName("release")
             }
+        }
+        // The dev channel (#116): the same app (same applicationId, same release key), built as
+        // a release (R8 included) and named after the next version, 0.2.27 -> 0.2.28-dev.N.
+        // Published to the F-Droid repository by scripts/publish-dev.sh.
+        create("dev") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            buildConfigField("String", "UPDATE_CHANNEL_DEFAULT", "\"dev\"")
         }
     }
 
@@ -65,6 +141,18 @@ android {
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("dev")) { variant ->
+        val next = nextVersion(android.defaultConfig.versionName!!)
+        val n = devBuildNumber ?: 1
+        if (n !in 1 until stableBuild) throw GradleException("-PdevBuild=$n is not in 1..${stableBuild - 1}")
+        variant.outputs.forEach {
+            it.versionName.set("$next-dev.$n")
+            it.versionCode.set(versionCodeOf(next, n))
+        }
     }
 }
 

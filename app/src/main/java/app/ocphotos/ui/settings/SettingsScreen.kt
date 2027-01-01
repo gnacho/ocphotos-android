@@ -71,6 +71,7 @@ import app.ocphotos.data.settings.ThemeMode
 import app.ocphotos.sync.SyncScheduler
 import app.ocphotos.ui.components.SignOutDialog
 import app.ocphotos.ui.components.asText
+import app.ocphotos.update.UpdateChannel
 import app.ocphotos.update.UpdateUiState
 import app.ocphotos.util.TimeFormat
 import app.ocphotos.util.UiError
@@ -87,6 +88,7 @@ fun SettingsScreen(
     updateState: UpdateUiState,
     onCheckUpdates: () -> Unit,
     onShowUpdate: () -> Unit,
+    onUpdateChannel: (UpdateChannel) -> Unit = {},
     folders: FoldersUiState = FoldersUiState(loading = false),
     onAddRoot: (String) -> Unit = {},
     onRemoveRoot: (String) -> Unit = {},
@@ -237,6 +239,7 @@ fun SettingsScreen(
             onCheck = onCheckUpdates,
             onShowUpdate = onShowUpdate,
         )
+        UpdateChannelChoice(selected = updateState.channel, onChannel = onUpdateChannel)
 
         HorizontalDivider(Modifier.padding(vertical = 16.dp))
 
@@ -1206,7 +1209,42 @@ private fun themeLabel(mode: ThemeMode): String = stringResource(
 )
 
 /**
- * "Check for updates": asks GitHub when nothing is known, and reopens the announcement when a
+ * "Update channel" (#116): stable releases from GitHub, or every build in the F-Droid repository,
+ * dev builds included. Nothing is selected until the stored channel has been read.
+ */
+@Composable
+private fun UpdateChannelChoice(selected: UpdateChannel?, onChannel: (UpdateChannel) -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        Text(stringResource(R.string.update_channel), style = MaterialTheme.typography.titleSmall)
+        UpdateChannel.entries.forEach { channel ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onChannel(channel) }
+                    .padding(vertical = 4.dp),
+            ) {
+                RadioButton(selected = selected == channel, onClick = { onChannel(channel) })
+                Text(
+                    stringResource(
+                        when (channel) {
+                            UpdateChannel.STABLE -> R.string.update_channel_stable
+                            UpdateChannel.DEV -> R.string.update_channel_dev
+                        },
+                    ),
+                )
+            }
+        }
+        Text(
+            stringResource(R.string.update_channel_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * "Check for updates": asks the update channel when nothing is known, and reopens the announcement when a
  * newer release was already found.
  */
 @Composable

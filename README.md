@@ -74,6 +74,29 @@ other without reinstalling.
 - `./gradlew :app:assembleRelease` (signed when `keystore.properties` exists,
   unsigned otherwise)
 
+## Dev channel
+
+Test builds are a channel of the same app, not a separate one: same package
+(`app.ocphotos`), same release key, so they install over the stable app and
+back. In Settings, "Update channel" picks where the in-app updater looks:
+
+- **Stable** (the default): GitHub releases, as before.
+- **Dev**: every build of `app.ocphotos` in the F-Droid repository above,
+  stable releases and test builds alike. Test builds may break. Going back to
+  Stable never downgrades: the app waits for the next stable release.
+
+Builds are compared by versionCode, which is computed from the version name
+for every build type: `((X*100 + Y)*1000 + Z)*1000 + n`, with n = 999 for the
+stable `X.Y.Z` and n = 1..998 for its test builds `X.Y.Z-dev.n`. So 0.2.28 is
+2028999, 0.2.28-dev.3 is 2028003, and a stable release replaces every test
+build of its version. F-Droid lists the `-dev` builds in its Beta channel.
+
+- `./gradlew :app:assembleDev -PdevBuild=N` builds `<next patch>-dev.N` (after
+  versionName 0.2.27: 0.2.28-dev.N), a release build with R8, signed with the
+  release key when `keystore.properties` exists
+- `scripts/publish-dev.sh [--no-deploy]` picks N from the F-Droid repository,
+  builds from a clean tree, checks the signer and publishes it
+
 ## Usage
 
 Sign in with your OpenCloud server URL, username and an app password (the

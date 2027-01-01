@@ -24,6 +24,8 @@ data class UpdateUiState(
     /** The system has not been allowed to let this app install apps. */
     val needsInstallPermission: Boolean = false,
     val message: UpdateMessage? = null,
+    /** The update channel the user chose; null until it has been read. */
+    val channel: UpdateChannel? = null,
 )
 
 /** Something the user is told once. */
@@ -42,24 +44,28 @@ sealed interface UpdateMessage {
 }
 
 /**
- * Announces new releases and installs them. [installedVersion] is the running build's version
- * name; a build whose name is not a release version never offers an update.
+ * Announces new releases and installs them. Builds are compared by versionCode (#116):
+ * [installedVersionCode] is the running build's `BuildConfig.VERSION_CODE`, a release's is
+ * computed from its name by [AppVersion.code] (or published by the F-Droid index).
  */
 class UpdateViewModel(
     private val repository: UpdateRepository,
     private val installer: UpdateInstaller,
-    private val installedVersion: String,
+    private val installedVersionCode: Long,
+    private val channels: UpdateChannelStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(UpdateUiState())
     val state: StateFlow<UpdateUiState> = _state.asStateFlow()
 
     private var downloadJob: Job? = null
+    private var checkJob: Job? = null
 
     init {
         // An APK downloaded before the app was closed is still there, ready to install.
         installer.downloaded()?.let { downloaded ->
-            if (AppVersion.isUpdate(downloaded.version, installedVersion)) {
+            val code = downloaded.versionCode ?: AppVersion.code(downloaded.version) ?: 0
+            if (code > installedVersionCode) {
                 _state.update { it.copy(ready = downloaded.version) }
             } else {
                 installer.deleteDownloaded()
@@ -67,20 +73,47 @@ class UpdateViewModel(
         }
     }
 
-    /** The check the app runs when it opens: asks GitHub at most once a day. */
+    init {
+        viewModelScope.launch {
+            val channel = channels.channel()
+            _state.update { it.copy(channel = channel) }
+        }
+    }
+
+    /**
+     * Switches the update channel and checks it at once. What the old channel had found or
+     * downloaded is dropped; going back to stable never installs an older build, it waits for
+     * the next stable release.
+     */
+    fun setChannel(channel: UpdateChannel) {
+        if (_state.value.channel == channel) return
+        downloadJob?.cancel()
+        downloadJob = null
+        // A check of the old channel still running would announce one of its builds.
+        checkJob?.cancel()
+        _state.update { it.copy(channel = channel) }
+        viewModelScope.launch {
+            channels.setChannel(channel)
+            installer.deleteDownloaded()
+            _state.update { UpdateUiState(channel = channel) }
+            checkNow()
+        }
+    }
+
+    /** The check the app runs when it opens: asks at most once a day. */
     fun checkOnStart() {
         viewModelScope.launch {
-            val update = repository.availableUpdate(installedVersion) ?: return@launch
+            val update = repository.availableUpdate(installedVersionCode) ?: return@launch
             _state.update { if (it.update == null) it.copy(update = update) else it }
         }
     }
 
-    /** The check behind "Check for updates": asks GitHub now and reports the outcome. */
+    /** The check behind "Check for updates": asks now and reports the outcome. */
     fun checkNow() {
         if (_state.value.checking) return
         _state.update { it.copy(checking = true, message = null) }
-        viewModelScope.launch {
-            val result = repository.checkNow(installedVersion)
+        checkJob = viewModelScope.launch {
+            val result = repository.checkNow(installedVersionCode)
             _state.update { state ->
                 val update = result.getOrNull()
                 val failure = result.exceptionOrNull()
@@ -176,7 +209,7 @@ class UpdateViewModel(
         viewModelScope.launch {
             repository.skip(release)
             installer.deleteDownloaded()
-            _state.update { UpdateUiState() }
+            _state.update { UpdateUiState(channel = it.channel) }
         }
     }
 
@@ -188,11 +221,12 @@ class UpdateViewModel(
         fun factory(
             repository: UpdateRepository,
             installer: UpdateInstaller,
-            installedVersion: String,
+            installedVersionCode: Long,
+            channels: UpdateChannelStore,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                UpdateViewModel(repository, installer, installedVersion) as T
+                UpdateViewModel(repository, installer, installedVersionCode, channels) as T
         }
     }
 }

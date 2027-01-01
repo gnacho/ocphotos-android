@@ -27,7 +27,7 @@ class GitHubUpdateRepositoryTest {
     @Test
     fun `offers the newest release above the installed version`() = runTest {
         val repo = GitHubUpdateRepository({ listOf(newer, older) }, FakeUpdateStore()) { 1000 }
-        val update = repo.availableUpdate("0.2.26")
+        val update = repo.availableUpdate(code("0.2.26"))
         assertEquals("v0.2.28", update?.latest?.version)
         assertEquals(1, update?.releases?.size)
     }
@@ -35,7 +35,7 @@ class GitHubUpdateRepositoryTest {
     @Test
     fun `offers nothing when the installed version is the newest`() = runTest {
         val repo = GitHubUpdateRepository({ listOf(newer) }, FakeUpdateStore()) { 1000 }
-        assertNull(repo.availableUpdate("0.2.28"))
+        assertNull(repo.availableUpdate(code("0.2.28")))
     }
 
     @Test
@@ -45,13 +45,13 @@ class GitHubUpdateRepositoryTest {
         val store = FakeUpdateStore()
         val repo = GitHubUpdateRepository({ calls++; listOf(newer) }, store) { now }
 
-        assertEquals("v0.2.28", repo.availableUpdate("0.2.26")?.latest?.version)
+        assertEquals("v0.2.28", repo.availableUpdate(code("0.2.26"))?.latest?.version)
         now += 60 * 60 * 1000
-        assertEquals("v0.2.28", repo.availableUpdate("0.2.26")?.latest?.version)
+        assertEquals("v0.2.28", repo.availableUpdate(code("0.2.26"))?.latest?.version)
         assertEquals(1, calls)
 
         now += GitHubUpdateRepository.CHECK_INTERVAL_MS
-        assertEquals("v0.2.28", repo.availableUpdate("0.2.26")?.latest?.version)
+        assertEquals("v0.2.28", repo.availableUpdate(code("0.2.26"))?.latest?.version)
         assertEquals(2, calls)
     }
 
@@ -67,9 +67,9 @@ class GitHubUpdateRepositoryTest {
             FakeUpdateStore(),
         ) { 1000 }
 
-        assertNull(repo.availableUpdate("0.2.26"))
+        assertNull(repo.availableUpdate(code("0.2.26")))
         fail = false
-        assertEquals("v0.2.28", repo.availableUpdate("0.2.26")?.latest?.version)
+        assertEquals("v0.2.28", repo.availableUpdate(code("0.2.26"))?.latest?.version)
         assertEquals(2, calls)
     }
 
@@ -83,10 +83,10 @@ class GitHubUpdateRepositoryTest {
             store,
         ) { now }
 
-        repo.availableUpdate("0.2.26")
+        repo.availableUpdate(code("0.2.26"))
         fail = true
         now += GitHubUpdateRepository.CHECK_INTERVAL_MS + 1
-        assertEquals("v0.2.28", repo.availableUpdate("0.2.26")?.latest?.version)
+        assertEquals("v0.2.28", repo.availableUpdate(code("0.2.26"))?.latest?.version)
     }
 
     @Test
@@ -94,7 +94,7 @@ class GitHubUpdateRepositoryTest {
         val store = FakeUpdateStore()
         val repo = GitHubUpdateRepository({ listOf(newer) }, store) { 1000 }
         repo.skip(newer)
-        assertNull(repo.availableUpdate("0.2.26"))
+        assertNull(repo.availableUpdate(code("0.2.26")))
     }
 
     @Test
@@ -103,7 +103,7 @@ class GitHubUpdateRepositoryTest {
         val store = FakeUpdateStore()
         val repo = GitHubUpdateRepository({ listOf(newest, newer) }, store) { 1000 }
         repo.skip(newer)
-        assertEquals("v0.3.0", repo.availableUpdate("0.2.26")?.latest?.version)
+        assertEquals("v0.3.0", repo.availableUpdate(code("0.2.26"))?.latest?.version)
     }
 
     @Test
@@ -111,7 +111,7 @@ class GitHubUpdateRepositoryTest {
         val store = FakeUpdateStore()
         val repo = GitHubUpdateRepository({ listOf(newer) }, store) { 1000 }
         repo.skip(newer)
-        assertEquals("v0.2.28", repo.checkNow("0.2.26").getOrNull()?.latest?.version)
+        assertEquals("v0.2.28", repo.checkNow(code("0.2.26")).getOrNull()?.latest?.version)
     }
 
     @Test
@@ -127,18 +127,18 @@ class GitHubUpdateRepositoryTest {
             store,
         ) { now }
 
-        assertTrue(repo.checkNow("0.2.26").isFailure)
+        assertTrue(repo.checkNow(code("0.2.26")).isFailure)
         assertEquals(1, calls)
 
-        val second = repo.checkNow("0.2.26")
+        val second = repo.checkNow(code("0.2.26"))
         assertTrue(second.exceptionOrNull() is GitHubRateLimitException)
         assertEquals(1, calls)
 
-        assertNull(repo.availableUpdate("0.2.26"))
+        assertNull(repo.availableUpdate(code("0.2.26")))
         assertEquals(1, calls)
 
         now += 31 * 60 * 1000
-        repo.checkNow("0.2.26")
+        repo.checkNow(code("0.2.26"))
         assertEquals(2, calls)
     }
 
@@ -155,31 +155,31 @@ class GitHubUpdateRepositoryTest {
             store,
         ) { now }
 
-        repo.checkNow("0.2.26")
+        repo.checkNow(code("0.2.26"))
         now += GitHubUpdateRepository.RATE_LIMIT_FALLBACK_MS + 1
-        repo.checkNow("0.2.26")
+        repo.checkNow(code("0.2.26"))
         assertEquals(2, calls)
     }
 
     @Test
-    fun `a local build never asks github`() = runTest {
-        var calls = 0
-        val repo = GitHubUpdateRepository({ calls++; listOf(newer) }, FakeUpdateStore()) { 1000 }
-        assertNull(repo.availableUpdate("debug"))
-        assertNull(repo.checkNow("debug").getOrNull())
-        assertEquals(0, calls)
+    fun `a dev build is offered the stable release of its version but not an older one`() = runTest {
+        val repo = GitHubUpdateRepository({ listOf(newer) }, FakeUpdateStore()) { 1000 }
+        assertEquals("v0.2.28", repo.checkNow(code("0.2.28-dev.3")).getOrNull()?.latest?.version)
+        assertNull(repo.checkNow(code("0.2.29-dev.1")).getOrNull())
     }
 
     @Test
     fun `what was kept survives a restart of the app`() = runTest {
         val store = FakeUpdateStore()
         var now = 1_000L
-        GitHubUpdateRepository({ listOf(newer) }, store) { now }.availableUpdate("0.2.26")
+        GitHubUpdateRepository({ listOf(newer) }, store) { now }.availableUpdate(code("0.2.26"))
 
         // A new instance, as after a restart, with GitHub unreachable.
         val restarted = GitHubUpdateRepository({ throw IOException("offline") }, store) { now }
-        val update = restarted.availableUpdate("0.2.26")
+        val update = restarted.availableUpdate(code("0.2.26"))
         assertEquals("v0.2.28", update?.latest?.version)
         assertEquals("a".repeat(64), update?.latest?.apk?.sha256)
     }
 }
+
+private fun code(name: String): Long = AppVersion.code(name)!!
