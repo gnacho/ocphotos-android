@@ -117,6 +117,11 @@
     <string name="settings_camera_backup_wifi_only">Wi-Fi only</string>
     <string name="settings_camera_backup_charging_only">Only while charging</string>
     <string name="settings_camera_backup_include_existing">Include existing photos</string>
+    <string name="settings_camera_backup_destination">Destination folder</string>
+    <string name="settings_camera_backup_destination_hint">%1$s/YYYY/MM</string>
+    <string name="settings_camera_backup_destination_automatic">Automatic</string>
+    <string name="settings_camera_backup_choose_destination">Choose destination folder</string>
+    <string name="settings_camera_backup_default">Default</string>
     <string name="settings_camera_backup_last_backup">Last backup: %1$s</string>
     <string name="settings_camera_backup_never">Never backed up</string>
     <string name="settings_camera_backup_pending">Pending: %1$d</string>

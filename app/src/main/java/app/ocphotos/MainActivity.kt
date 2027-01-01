@@ -498,6 +498,7 @@ class MainActivity : ComponentActivity() {
                             onCameraBackupWifiOnly = settingsViewModel::setCameraBackupWifiOnly,
                             onCameraBackupChargingOnly = settingsViewModel::setCameraBackupChargingOnly,
                             onCameraBackupIncludeExisting = settingsViewModel::setCameraBackupIncludeExisting,
+                            onCameraBackupFolder = settingsViewModel::setCameraBackupFolder,
                         )
                     }
                     composable(

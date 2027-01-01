@@ -27,9 +27,10 @@ class CameraBackupEngine(
     private val api: PhotosApi,
     private val onBatchUploaded: suspend () -> Unit = {},
 ) {
-    suspend fun run(includeExisting: Boolean, enabledAtMillis: Long): BackupResult {
+    suspend fun run(includeExisting: Boolean, enabledAtMillis: Long, cameraBackupFolder: String = ""): BackupResult {
         val settings = api.settings()
-        val root = settings.effectiveScanRoots.firstOrNull() ?: settings.defaultScanRoot
+        val roots = settings.effectiveScanRoots.ifEmpty { listOf(settings.defaultScanRoot) }
+        val destination = CameraBackupPaths.destinationFolder(roots, cameraBackupFolder)
         // DATE_ADDED is Unix seconds; only items added after enabling unless the user
         // asked to include what is already on the phone.
         val minDateAdded = if (includeExisting) null else enabledAtMillis / 1000
@@ -43,7 +44,7 @@ class CameraBackupEngine(
         for (item in items) {
             if (item.id in uploadedIds) continue
             try {
-                val path = uploadOne(root, item, madeDirs)
+                val path = uploadOne(destination, item, madeDirs)
                 uploadDao.insert(UploadEntity(item.id, item.size, item.dateModified, path))
                 uploadedIds += item.id
                 uploaded++
@@ -70,7 +71,7 @@ class CameraBackupEngine(
     }
 
     private suspend fun uploadOne(
-        root: String,
+        destination: String,
         item: MediaItem,
         madeDirs: MutableSet<String>,
     ): String {
@@ -78,7 +79,7 @@ class CameraBackupEngine(
         val taken = if (item.dateTaken > 0) item.dateTaken else item.dateAdded * 1000
         var suffix = 0
         while (true) {
-            val path = CameraBackupPaths.remotePath(root, taken, item.displayName, suffix)
+            val path = CameraBackupPaths.remotePath(destination, taken, item.displayName, suffix)
             val dir = path.substringBeforeLast('/', "")
             if (dir.isNotEmpty() && madeDirs.add(dir)) dav.mkdirs(dir)
             val written = dav.putIfAbsent(

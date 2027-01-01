@@ -31,6 +31,8 @@ data class AppSettings(
     val cameraBackupWifiOnly: Boolean = true,
     val cameraBackupChargingOnly: Boolean = false,
     val cameraBackupIncludeExisting: Boolean = false,
+    /** Chosen destination folder for the backup; "" means automatic (<first root>/Camera). */
+    val cameraBackupFolder: String = "",
     /** When camera backup was last enabled, epoch millis. */
     val cameraBackupEnabledAt: Long = 0L,
     val cameraBackupStatus: CameraBackupStatus = CameraBackupStatus(),
@@ -44,6 +46,7 @@ interface SettingsStore {
     suspend fun setCameraBackupWifiOnly(wifiOnly: Boolean)
     suspend fun setCameraBackupChargingOnly(chargingOnly: Boolean)
     suspend fun setCameraBackupIncludeExisting(includeExisting: Boolean)
+    suspend fun setCameraBackupFolder(folder: String)
     suspend fun setCameraBackupStatus(status: CameraBackupStatus)
 }
 
@@ -57,6 +60,7 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
     private val keyCameraBackupWifiOnly = booleanPreferencesKey("camera_backup_wifi_only")
     private val keyCameraBackupChargingOnly = booleanPreferencesKey("camera_backup_charging_only")
     private val keyCameraBackupIncludeExisting = booleanPreferencesKey("camera_backup_include_existing")
+    private val keyCameraBackupFolder = stringPreferencesKey("camera_backup_folder")
     private val keyCameraBackupEnabledAt = longPreferencesKey("camera_backup_enabled_at")
     private val keyCameraBackupLastRunAt = longPreferencesKey("camera_backup_last_run_at")
     private val keyCameraBackupPending = intPreferencesKey("camera_backup_pending")
@@ -72,6 +76,7 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
             cameraBackupWifiOnly = prefs[keyCameraBackupWifiOnly] ?: true,
             cameraBackupChargingOnly = prefs[keyCameraBackupChargingOnly] ?: false,
             cameraBackupIncludeExisting = prefs[keyCameraBackupIncludeExisting] ?: false,
+            cameraBackupFolder = prefs[keyCameraBackupFolder] ?: "",
             cameraBackupEnabledAt = prefs[keyCameraBackupEnabledAt] ?: 0L,
             cameraBackupStatus = CameraBackupStatus(
                 lastRunAt = prefs[keyCameraBackupLastRunAt],
@@ -116,6 +121,10 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
 
     override suspend fun setCameraBackupIncludeExisting(includeExisting: Boolean) {
         context.settingsDataStore.edit { it[keyCameraBackupIncludeExisting] = includeExisting }
+    }
+
+    override suspend fun setCameraBackupFolder(folder: String) {
+        context.settingsDataStore.edit { it[keyCameraBackupFolder] = folder }
     }
 
     override suspend fun setCameraBackupStatus(status: CameraBackupStatus) {

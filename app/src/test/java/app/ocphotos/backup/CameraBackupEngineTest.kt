@@ -180,6 +180,30 @@ class CameraBackupEngineTest {
     }
 
     @Test
+    fun `a chosen destination folder is used for the upload`() = runTest {
+        val api = FakePhotosApi().apply {
+            photoSettingsResult = PhotoSettingsDto(
+                scanRoots = listOf("Fotos", "Mi Nube/Fotos Móvil"),
+                effectiveScanRoots = listOf("Fotos", "Mi Nube/Fotos Móvil"),
+                defaultScanRoot = "Fotos",
+            )
+        }
+        val taken = millis(2024, 3, 5)
+        val media = FakeMediaStoreSource(listOf(mediaItem(1, displayName = "IMG.jpg", dateTaken = taken)))
+        val uploadDao = FakeUploadDao()
+        val dav = FakeDavClient()
+
+        engine(api, media, uploadDao, dav).run(
+            includeExisting = true,
+            enabledAtMillis = 0,
+            cameraBackupFolder = "Mi Nube/Fotos Móvil",
+        )
+
+        assertEquals("Mi Nube/Fotos Móvil/2024/03/IMG.jpg", uploadDao.items[1]?.remotePath)
+        assertEquals(listOf("Mi Nube/Fotos Móvil/2024/03"), dav.mkdirCalls)
+    }
+
+    @Test
     fun `creates each directory only once per batch`() = runTest {
         val api = api()
         val taken = millis(2024, 3, 5)

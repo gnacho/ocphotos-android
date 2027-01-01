@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.ocphotos.backup.CameraBackupPaths
 import app.ocphotos.data.repo.PhotosRepository
 import app.ocphotos.data.settings.AppSettings
 import app.ocphotos.data.settings.SettingsStore
@@ -70,6 +71,9 @@ data class FoldersUiState(
     /** Roots to validate an ignored folder against while editing. */
     val validationRoots: List<String>
         get() = roots.ifEmpty { effectiveRoots.ifEmpty { listOf(defaultRoot) } }
+
+    /** Destination folder choices for the camera backup, derived from the effective roots. */
+    val backupCandidates: List<String> get() = CameraBackupPaths.candidates(effectiveRoots)
 }
 
 /** Same rules as store.NormaliseScanRoot in ocapps: "" stays "", "/" is the whole space. */
@@ -149,6 +153,10 @@ class SettingsViewModel(
 
     fun setCameraBackupIncludeExisting(includeExisting: Boolean) {
         viewModelScope.launch { store.setCameraBackupIncludeExisting(includeExisting) }
+    }
+
+    fun setCameraBackupFolder(folder: String) {
+        viewModelScope.launch { store.setCameraBackupFolder(folder) }
     }
 
     // ---- Photo folders (ocapps#187, ocphotos-android#64) ----

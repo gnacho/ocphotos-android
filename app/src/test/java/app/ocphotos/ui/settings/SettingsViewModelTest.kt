@@ -42,6 +42,9 @@ private class FakeSettingsStore : SettingsStore {
     override suspend fun setCameraBackupIncludeExisting(includeExisting: Boolean) {
         state.value = state.value.copy(cameraBackupIncludeExisting = includeExisting)
     }
+    override suspend fun setCameraBackupFolder(folder: String) {
+        state.value = state.value.copy(cameraBackupFolder = folder)
+    }
     override suspend fun setCameraBackupStatus(status: CameraBackupStatus) {
         state.value = state.value.copy(cameraBackupStatus = status)
     }
@@ -340,6 +343,43 @@ class SettingsViewModelTest {
         vm.setCameraBackupEnabled(false)
         advanceUntilIdle()
         assertFalse(store.state.value.cameraBackupEnabled)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `camera backup destination persists through the store`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi()
+        val store = FakeSettingsStore()
+        val vm = SettingsViewModel(store, buildRepository(api))
+        advanceUntilIdle()
+
+        assertEquals("", store.state.value.cameraBackupFolder)
+
+        vm.setCameraBackupFolder("Mi Nube/Fotos Móvil")
+        advanceUntilIdle()
+
+        assertEquals("Mi Nube/Fotos Móvil", store.state.value.cameraBackupFolder)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `camera backup destination candidates come from the effective roots`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi().apply {
+            photoSettingsResult = PhotoSettingsDto(
+                scanRoots = listOf("Fotos", "Mi Nube/Fotos Móvil"),
+                effectiveScanRoots = listOf("Fotos", "Mi Nube/Fotos Móvil"),
+                defaultScanRoot = "Fotos",
+            )
+        }
+        val vm = vm(api)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("Fotos/Camera", "Fotos", "Mi Nube/Fotos Móvil"),
+            vm.folders.value.backupCandidates,
+        )
         Dispatchers.resetMain()
     }
 }

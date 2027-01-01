@@ -60,6 +60,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.core.content.ContextCompat
+import app.ocphotos.backup.CameraBackupPaths
 import app.ocphotos.BuildConfig
 import app.ocphotos.R
 import app.ocphotos.data.settings.AppSettings
@@ -99,6 +100,7 @@ fun SettingsScreen(
     onCameraBackupWifiOnly: (Boolean) -> Unit = {},
     onCameraBackupChargingOnly: (Boolean) -> Unit = {},
     onCameraBackupIncludeExisting: (Boolean) -> Unit = {},
+    onCameraBackupFolder: (String) -> Unit = {},
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
 
@@ -128,10 +130,12 @@ fun SettingsScreen(
         Text(stringResource(R.string.settings_camera_backup), style = MaterialTheme.typography.titleMedium)
         CameraBackupSection(
             settings = settings,
+            folders = folders,
             onEnabled = onCameraBackupEnabled,
             onWifiOnly = onCameraBackupWifiOnly,
             onChargingOnly = onCameraBackupChargingOnly,
             onIncludeExisting = onCameraBackupIncludeExisting,
+            onCameraBackupFolder = onCameraBackupFolder,
         )
 
         HorizontalDivider(Modifier.padding(vertical = 16.dp))
@@ -260,13 +264,16 @@ fun SettingsScreen(
 @Composable
 private fun CameraBackupSection(
     settings: AppSettings,
+    folders: FoldersUiState,
     onEnabled: (Boolean) -> Unit,
     onWifiOnly: (Boolean) -> Unit,
     onChargingOnly: (Boolean) -> Unit,
     onIncludeExisting: (Boolean) -> Unit,
+    onCameraBackupFolder: (String) -> Unit,
 ) {
     val context = LocalContext.current
     var permissionDenied by remember { mutableStateOf(false) }
+    var chooseDestination by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
@@ -316,6 +323,13 @@ private fun CameraBackupSection(
         )
     }
 
+    DestinationFolderRow(
+        settings = settings,
+        folders = folders,
+        enabled = settings.cameraBackupEnabled && !folders.loading && folders.loadError == null,
+        onClick = { chooseDestination = true },
+    )
+
     if (permissionDenied) {
         Text(
             stringResource(R.string.settings_camera_backup_permission_denied),
@@ -326,6 +340,18 @@ private fun CameraBackupSection(
     }
 
     BackupStatusLine(settings.cameraBackupStatus)
+
+    if (chooseDestination) {
+        DestinationFolderDialog(
+            candidates = folders.backupCandidates,
+            selected = settings.cameraBackupFolder,
+            onSelect = { folder ->
+                chooseDestination = false
+                onCameraBackupFolder(folder)
+            },
+            onDismiss = { chooseDestination = false },
+        )
+    }
 }
 
 @Composable
@@ -369,6 +395,129 @@ private fun BackupStatusLine(status: CameraBackupStatus) {
             )
         }
     }
+}
+
+/**
+ * "Destination folder" row of the camera backup: shows where new photos will land
+ * ("<folder>/YYYY/MM") and opens the single-choice picker. Disabled while the backup
+ * is off or the folders that feed the choices have not loaded (yet or at all).
+ */
+@Composable
+private fun DestinationFolderRow(
+    settings: AppSettings,
+    folders: FoldersUiState,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val chosen = settings.cameraBackupFolder
+    val ready = !folders.loading && folders.loadError == null
+    val value = when {
+        ready -> stringResource(
+            R.string.settings_camera_backup_destination_hint,
+            CameraBackupPaths.destinationFolder(folders.effectiveRoots, chosen),
+        )
+        chosen.isNotBlank() -> stringResource(
+            R.string.settings_camera_backup_destination_hint,
+            CameraBackupPaths.normalise(chosen),
+        )
+        else -> stringResource(R.string.settings_camera_backup_destination_automatic)
+    }
+
+    Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(vertical = 8.dp),
+        ) {
+            Icon(
+                Icons.Outlined.FolderOpen,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.settings_camera_backup_destination),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    value,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (!ready) {
+            if (folders.loading) {
+                Text(
+                    stringResource(R.string.settings_folders_loading),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            folders.loadError?.let { error ->
+                Text(
+                    error.asText(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+/** Single-choice picker of the destination candidates; the first one is the default. */
+@Composable
+private fun DestinationFolderDialog(
+    candidates: List<String>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(stringResource(R.string.settings_camera_backup_choose_destination))
+        },
+        text = {
+            Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                candidates.forEachIndexed { index, candidate ->
+                    val isSelected = if (selected.isBlank()) {
+                        index == 0
+                    } else {
+                        CameraBackupPaths.normalise(candidate) == CameraBackupPaths.normalise(selected)
+                    }
+                    val choose = { onSelect(if (index == 0) "" else candidate) }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = choose)
+                            .padding(vertical = 4.dp),
+                    ) {
+                        RadioButton(selected = isSelected, onClick = choose)
+                        Text(
+                            candidate,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (index == 0) {
+                            Text(
+                                stringResource(R.string.settings_camera_backup_default),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        },
+    )
 }
 
 /** Permissions to read MediaStore: READ_MEDIA_* on Android 13+, READ_EXTERNAL_STORAGE below. */
