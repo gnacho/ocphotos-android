@@ -115,14 +115,14 @@ class AppContainer(context: Context) {
         )
     }
 
-    // Builds the camera-backup engine for a bound session. The DAV base is the legacy
-    // personal-space alias (see OkHttpDavClient.baseUrl); the API client is a fresh
-    // Retrofit instance for rescan + settings against the same credentials.
+    // Builds the camera-backup engine for a bound session. The DAV base is the personal
+    // space under `dav/spaces/<id>`, resolved through Graph (see OkHttpDavClient); the API
+    // client is a fresh Retrofit instance for rescan + settings against the same credentials.
     fun cameraBackupEngine(session: Session): CameraBackupEngine =
         CameraBackupEngine(
             mediaStore = AndroidMediaStoreSource(appContext),
             uploadDao = database.uploadDao(),
-            dav = OkHttpDavClient(davHttpClient, OkHttpDavClient.baseUrl(session.serverUrl, session.username)),
+            dav = OkHttpDavClient(davHttpClient, session.serverUrl),
             api = ApiClient.create(session.baseUrl) { Credentials(session.username, session.token) },
             onBatchUploaded = { repository.sync() },
         )
