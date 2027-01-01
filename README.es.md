@@ -61,6 +61,7 @@ a otro sin reinstalar.
 - Mapa con grupos de fotos geolocalizadas (OpenStreetMap con osmdroid)
 - Favoritos, Archivo, Etiquetas, Álbumes, Carpetas, Duplicados
 - Caché local (Room) y sincronización periódica (WorkManager)
+- Copia de seguridad de la cámara: sube las fotos y vídeos nuevos del móvil a OpenCloud por WebDAV
 - Tema claro u oscuro, intervalo de sincronización configurable
 - En inglés y en español
 

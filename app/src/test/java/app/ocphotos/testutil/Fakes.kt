@@ -1,9 +1,16 @@
 package app.ocphotos.testutil
 
+import app.ocphotos.backup.DavClient
+import app.ocphotos.backup.DavException
+import app.ocphotos.backup.MediaFolder
+import app.ocphotos.backup.MediaItem
+import app.ocphotos.backup.MediaStoreSource
 import app.ocphotos.data.local.AlbumDao
 import app.ocphotos.data.local.AlbumEntity
 import app.ocphotos.data.local.AssetDao
 import app.ocphotos.data.local.AssetEntity
+import app.ocphotos.data.local.UploadDao
+import app.ocphotos.data.local.UploadEntity
 import app.ocphotos.data.remote.PhotosApi
 import app.ocphotos.data.remote.dto.AddTagBody
 import app.ocphotos.data.remote.dto.AddToAlbumBody
@@ -45,6 +52,8 @@ import okhttp3.OkHttpClient
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.HttpException
 import retrofit2.Response
+import java.io.ByteArrayInputStream
+import java.io.InputStream
 
 class FakeAssetDao : AssetDao {
     val items = LinkedHashMap<Long, AssetEntity>()
@@ -265,7 +274,10 @@ class FakePhotosApi : PhotosApi {
 
     override suspend fun removeFromAlbum(id: Long, assetId: Long) {}
 
-    override suspend fun rescan(): RescanResponse = RescanResponse("ok")
+    override suspend fun rescan(): RescanResponse {
+        rescanCalls++
+        return RescanResponse("ok")
+    }
 
     var photoSettingsResult = PhotoSettingsDto()
     /** Optional answers served one per settings() call before photoSettingsResult. */
@@ -276,6 +288,7 @@ class FakePhotosApi : PhotosApi {
     val folderListings = mutableMapOf<String, List<String>>()
     val browseCalls = mutableListOf<String>()
     var assetPages = 0
+    var rescanCalls = 0
 
     override suspend fun settings(): PhotoSettingsDto =
         settingsQueue.removeFirstOrNull() ?: photoSettingsResult
@@ -341,3 +354,84 @@ fun assetDto(id: Long, takenAt: Long, favorite: Boolean = false, archived: Boole
     )
 
 fun albumDto(id: Long, name: String): AlbumDto = AlbumDto(id = id, name = name, count = 0, createdAt = id)
+
+// ---- Camera backup fakes ----
+
+class FakeUploadDao : UploadDao {
+    val items = LinkedHashMap<Long, UploadEntity>()
+
+    override suspend fun ids(): List<Long> = items.keys.toList()
+
+    override suspend fun insert(upload: UploadEntity) {
+        items[upload.mediaId] = upload
+    }
+
+    override suspend fun count(): Int = items.size
+}
+
+class FakeDavClient : DavClient {
+    val mkdirCalls = mutableListOf<String>()
+    val putCalls = mutableListOf<String>()
+    /** Paths that already exist on the server (PUT answers 412). */
+    val existing = mutableSetOf<String>()
+    val written = mutableSetOf<String>()
+    /** When set, PUT throws this error for every path. */
+    var failWith: Throwable? = null
+    /** When set, PUT to this path throws DavException(401). */
+    var unauthorizedPath: String? = null
+
+    override suspend fun mkdirs(path: String) {
+        mkdirCalls += path
+    }
+
+    override suspend fun putIfAbsent(
+        path: String,
+        openStream: () -> InputStream,
+        size: Long,
+        contentType: String,
+    ): Boolean {
+        putCalls += path
+        failWith?.let { throw it }
+        unauthorizedPath?.let { if (path == it) throw DavException(401, "unauthorized") }
+        if (path in existing) return false
+        written += path
+        return true
+    }
+}
+
+class FakeMediaStoreSource(
+    var items: List<MediaItem> = emptyList(),
+    var folders: List<MediaFolder> = emptyList(),
+) : MediaStoreSource {
+    val opened = mutableListOf<Long>()
+
+    override fun query(): List<MediaItem> = items
+
+    override fun folders(): List<MediaFolder> = folders
+
+    override fun open(item: MediaItem): InputStream {
+        opened += item.id
+        return ByteArrayInputStream(byteArrayOf(1, 2, 3))
+    }
+}
+
+fun mediaItem(
+    id: Long,
+    displayName: String = "IMG_$id.jpg",
+    size: Long = 1000,
+    dateAdded: Long = 1000,
+    dateModified: Long = 1000,
+    dateTaken: Long = 0,
+    mimeType: String = "image/jpeg",
+    relativePath: String = "DCIM/Camera/",
+): MediaItem = MediaItem(
+    id = id,
+    displayName = displayName,
+    size = size,
+    dateAdded = dateAdded,
+    dateModified = dateModified,
+    dateTaken = dateTaken,
+    mimeType = mimeType,
+    contentUri = "content://media/external/images/media/$id",
+    relativePath = relativePath,
+)

@@ -2,12 +2,17 @@ package app.ocphotos.di
 
 import android.content.Context
 import androidx.room.Room
+import app.ocphotos.backup.AndroidMediaStoreSource
+import app.ocphotos.backup.CameraBackupEngine
+import app.ocphotos.backup.MediaStoreSource
+import app.ocphotos.backup.OkHttpDavClient
 import app.ocphotos.data.local.PhotosDatabase
 import app.ocphotos.data.remote.ApiClient
 import app.ocphotos.data.remote.Credentials
 import app.ocphotos.data.repo.FilePlacesCache
 import app.ocphotos.data.repo.PhotosRepository
 import app.ocphotos.data.session.DataStoreSessionStore
+import app.ocphotos.data.session.Session
 import app.ocphotos.data.session.SessionStore
 import app.ocphotos.data.settings.DataStoreSettingsStore
 import app.ocphotos.data.settings.SettingsStore
@@ -34,11 +39,15 @@ class AppContainer(context: Context) {
         appContext,
         PhotosDatabase::class.java,
         "ocphotos.db",
-    ).build()
+    ).addMigrations(PhotosDatabase.MIGRATION_1_2).build()
 
     val sessionStore: SessionStore = DataStoreSessionStore(appContext)
 
     val settingsStore: SettingsStore = DataStoreSettingsStore(appContext)
+
+    // MediaStore source shared by the backup engine and the settings screen (folder
+    // picker). It is stateless beyond the ContentResolver, so a single instance is fine.
+    val mediaStoreSource: MediaStoreSource = AndroidMediaStoreSource(appContext)
 
     // Current credentials, updated by the repository on bind(). Images (Coil) and
     // original downloads use the same OkHttp + AuthInterceptor so they carry auth.
@@ -67,6 +76,13 @@ class AppContainer(context: Context) {
             }
             .build()
     }
+
+    // WebDAV uploads stream large files, so they get their own write/read timeouts on
+    // top of the shared client (which keeps the AuthInterceptor). Never buffered.
+    private val davHttpClient: OkHttpClient = httpClient.newBuilder()
+        .writeTimeout(10, TimeUnit.MINUTES)
+        .readTimeout(10, TimeUnit.MINUTES)
+        .build()
 
     val repository: PhotosRepository = PhotosRepository(
         sessionStore = sessionStore,
@@ -106,6 +122,18 @@ class AppContainer(context: Context) {
             store = DataStoreUpdateStore(appContext),
         )
     }
+
+    // Builds the camera-backup engine for a bound session. The DAV base is the personal
+    // space under `dav/spaces/<id>`, resolved through Graph (see OkHttpDavClient); the API
+    // client is a fresh Retrofit instance for rescan + settings against the same credentials.
+    fun cameraBackupEngine(session: Session): CameraBackupEngine =
+        CameraBackupEngine(
+            mediaStore = mediaStoreSource,
+            uploadDao = database.uploadDao(),
+            dav = OkHttpDavClient(davHttpClient, session.serverUrl),
+            api = ApiClient.create(session.baseUrl) { Credentials(session.username, session.token) },
+            onBatchUploaded = { repository.sync() },
+        )
 
     private companion object {
         /** The repository the app's releases are published from. */

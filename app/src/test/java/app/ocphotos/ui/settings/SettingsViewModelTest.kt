@@ -1,10 +1,15 @@
 package app.ocphotos.ui.settings
 
+import app.ocphotos.backup.MediaFolder
 import app.ocphotos.data.remote.dto.PhotoSettingsDto
 import app.ocphotos.data.session.Session
 import app.ocphotos.data.settings.AppSettings
+import app.ocphotos.data.settings.CameraBackupRule
+import app.ocphotos.data.settings.CameraBackupRulesJson
+import app.ocphotos.data.settings.CameraBackupStatus
 import app.ocphotos.data.settings.SettingsStore
 import app.ocphotos.data.settings.ThemeMode
+import app.ocphotos.testutil.FakeMediaStoreSource
 import app.ocphotos.testutil.FakePhotosApi
 import app.ocphotos.testutil.FakeSessionStore
 import app.ocphotos.testutil.buildRepository
@@ -25,10 +30,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private class FakeSettingsStore : SettingsStore {
-    private val state = MutableStateFlow(AppSettings())
+    val state = MutableStateFlow(AppSettings())
     override val settings: Flow<AppSettings> = state
     override suspend fun setTheme(mode: ThemeMode) {}
     override suspend fun setSyncInterval(minutes: Int) {}
+    override suspend fun setCameraBackupEnabled(enabled: Boolean) {
+        state.value = state.value.copy(cameraBackupEnabled = enabled)
+    }
+    override suspend fun setCameraBackupWifiOnly(wifiOnly: Boolean) {
+        state.value = state.value.copy(cameraBackupWifiOnly = wifiOnly)
+    }
+    override suspend fun setCameraBackupChargingOnly(chargingOnly: Boolean) {
+        state.value = state.value.copy(cameraBackupChargingOnly = chargingOnly)
+    }
+    override suspend fun setCameraBackupIncludeExisting(includeExisting: Boolean) {
+        state.value = state.value.copy(cameraBackupIncludeExisting = includeExisting)
+    }
+    override suspend fun setCameraBackupRules(rules: List<CameraBackupRule>) {
+        state.value = state.value.copy(cameraBackupRules = rules)
+    }
+    override suspend fun setCameraBackupStatus(status: CameraBackupStatus) {
+        state.value = state.value.copy(cameraBackupStatus = status)
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -296,6 +319,194 @@ class SettingsViewModelTest {
 
         vm.closeBrowse()
         assertNull(vm.folders.value.browse)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `camera backup toggles persist through the store`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi()
+        val store = FakeSettingsStore()
+        val vm = SettingsViewModel(store, buildRepository(api))
+        advanceUntilIdle()
+
+        assertFalse(store.state.value.cameraBackupEnabled)
+
+        vm.setCameraBackupEnabled(true)
+        vm.setCameraBackupWifiOnly(false)
+        vm.setCameraBackupChargingOnly(true)
+        vm.setCameraBackupIncludeExisting(true)
+        advanceUntilIdle()
+
+        val s = store.state.value
+        assertTrue(s.cameraBackupEnabled)
+        assertFalse(s.cameraBackupWifiOnly)
+        assertTrue(s.cameraBackupChargingOnly)
+        assertTrue(s.cameraBackupIncludeExisting)
+
+        vm.setCameraBackupEnabled(false)
+        advanceUntilIdle()
+        assertFalse(store.state.value.cameraBackupEnabled)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `backup rules add remove and change through the store`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi()
+        val store = FakeSettingsStore()
+        val vm = SettingsViewModel(store, buildRepository(api))
+        advanceUntilIdle()
+
+        vm.addBackupRule("DCIM/Camera/")
+        advanceUntilIdle()
+        assertEquals(listOf("DCIM/Camera/"), store.state.value.cameraBackupRules.map { it.sourcePath })
+        assertTrue(store.state.value.cameraBackupRules[0].addedAt > 0)
+
+        vm.addBackupRule("Pictures/Screenshots/", "Mi Nube/Fotos Móvil")
+        advanceUntilIdle()
+        assertEquals(
+            listOf("DCIM/Camera/", "Pictures/Screenshots/"),
+            store.state.value.cameraBackupRules.map { it.sourcePath },
+        )
+        assertEquals("Mi Nube/Fotos Móvil", store.state.value.cameraBackupRules[1].destination)
+
+        vm.changeBackupRuleDestination("DCIM/Camera/", "Fotos")
+        advanceUntilIdle()
+        assertEquals(
+            "Fotos",
+            store.state.value.cameraBackupRules.first { it.sourcePath == "DCIM/Camera/" }.destination,
+        )
+
+        vm.removeBackupRule("Pictures/Screenshots/")
+        advanceUntilIdle()
+        assertEquals(listOf("DCIM/Camera/"), store.state.value.cameraBackupRules.map { it.sourcePath })
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `adding a duplicate rule is ignored`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi()
+        val store = FakeSettingsStore()
+        val vm = SettingsViewModel(store, buildRepository(api))
+        advanceUntilIdle()
+
+        vm.addBackupRule("DCIM/Camera/")
+        vm.addBackupRule("DCIM/Camera")
+        advanceUntilIdle()
+        assertEquals(1, store.state.value.cameraBackupRules.size)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `available backup folders are listed through the media store`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val api = FakePhotosApi()
+        val store = FakeSettingsStore()
+        val media = FakeMediaStoreSource(
+            folders = listOf(
+                MediaFolder("DCIM/Camera/", "Camera", 12),
+                MediaFolder("Pictures/Screenshots/", "Screenshots", 3),
+            )
+        )
+        val vm = SettingsViewModel(store, buildRepository(api), media, dispatcher)
+        advanceUntilIdle()
+
+        vm.loadBackupFolders()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("DCIM/Camera/", "Pictures/Screenshots/"),
+            vm.backupFolders.value.available.map { it.relativePath },
+        )
+        assertEquals(listOf(12, 3), vm.backupFolders.value.available.map { it.count })
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `rules JSON round-trips and tolerates bad data`() {
+        val rules = listOf(
+            CameraBackupRule("DCIM/Camera/", "", 1000),
+            CameraBackupRule("Pictures/Screenshots/", "Fotos/Screenshots", 2000),
+        )
+        assertEquals(rules, CameraBackupRulesJson.decode(CameraBackupRulesJson.encode(rules)))
+        assertEquals(emptyList<CameraBackupRule>(), CameraBackupRulesJson.decode(null))
+        assertEquals(emptyList<CameraBackupRule>(), CameraBackupRulesJson.decode("not json"))
+    }
+
+    @Test
+    fun `the backup destination is browsed on the server like the photo folders`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        // Same shape as the live /api/settings and /api/settings/folders answers.
+        val api = FakePhotosApi().apply {
+            photoSettingsResult = PhotoSettingsDto(
+                scanRoots = listOf("Fotos", "Mi Nube/Fotos Móvil"),
+                effectiveScanRoots = listOf("Fotos", "Mi Nube/Fotos Móvil"),
+                defaultScanRoot = "Fotos",
+                ignoredFolders = listOf("Fotos/Capturas de pantalla"),
+            )
+            folderListings[""] = listOf("Fotos", "Mi Nube", "SubidaInstantánea")
+            folderListings["Fotos"] = listOf("Fotos/2024", "Fotos/Capturas de pantalla")
+            folderListings["Fotos/2024"] = emptyList()
+        }
+        val vm = vm(api)
+        advanceUntilIdle()
+
+        vm.openBackupDestinationBrowse("DCIM/Camera/", "")
+        advanceUntilIdle()
+        var browse = vm.folders.value.browse!!
+        assertEquals("Fotos", browse.path)
+        assertEquals("DCIM/Camera/", browse.backupSource)
+        assertEquals(listOf("Fotos/2024", "Fotos/Capturas de pantalla"), browse.folders)
+        assertTrue(vm.folders.value.isIndexedBackupDestination(browse.path))
+
+        vm.browseInto("Fotos/2024")
+        advanceUntilIdle()
+        browse = vm.folders.value.browse!!
+        assertEquals("DCIM/Camera/", browse.backupSource)
+        assertTrue(vm.folders.value.isIndexedBackupDestination(browse.path))
+
+        vm.browseUp()
+        vm.browseUp()
+        advanceUntilIdle()
+        browse = vm.folders.value.browse!!
+        assertEquals("", browse.path)
+        assertEquals("DCIM/Camera/", browse.backupSource)
+        assertEquals(listOf("Fotos", "Mi Nube", "SubidaInstantánea"), browse.folders)
+        assertFalse(vm.folders.value.isIndexedBackupDestination(""))
+        assertFalse(vm.folders.value.isIndexedBackupDestination("SubidaInstantánea"))
+        assertFalse(vm.folders.value.isIndexedBackupDestination("Fotos/Capturas de pantalla"))
+        assertEquals("Fotos/Camera", vm.folders.value.automaticBackupDestination)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `the destination browser reloads the photo folders when they never loaded`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        // Reproduces the report: Settings opened before the session was bound, so the
+        // first load found no client, ended without error and left the roots empty.
+        val api = FakePhotosApi().apply {
+            photoSettingsResult = PhotoSettingsDto(
+                effectiveScanRoots = listOf("Fotos"),
+                defaultScanRoot = "Fotos",
+            )
+            folderListings["Fotos"] = listOf("Fotos/2024")
+        }
+        val repo = buildRepository(api)
+        repo.bind(null)
+        val vm = SettingsViewModel(FakeSettingsStore(), repo)
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), vm.folders.value.effectiveRoots)
+        repo.bind(Session("https://test.example.com", "nacho", "token"))
+
+        vm.openBackupDestinationBrowse("DCIM/Camera/", "")
+        advanceUntilIdle()
+
+        assertEquals(listOf("Fotos"), vm.folders.value.effectiveRoots)
+        assertEquals("Fotos", vm.folders.value.browse?.path)
+        assertEquals(listOf("Fotos/2024"), vm.folders.value.browse?.folders)
         Dispatchers.resetMain()
     }
 }

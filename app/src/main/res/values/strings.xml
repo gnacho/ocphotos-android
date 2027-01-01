@@ -112,6 +112,28 @@
     <string name="settings_last_scan">Last scan: %1$s</string>
     <string name="settings_updating_library">Updating the library…</string>
 
+    <!-- Camera backup -->
+    <string name="settings_camera_backup">Camera backup</string>
+    <string name="settings_camera_backup_desc">Uploads new photos and videos from the folders you choose to your OpenCloud.</string>
+    <string name="settings_camera_backup_wifi_only">Wi-Fi only</string>
+    <string name="settings_camera_backup_charging_only">Only while charging</string>
+    <string name="settings_camera_backup_include_existing">Include existing photos</string>
+    <string name="settings_camera_backup_folders">Folders</string>
+    <string name="settings_camera_backup_folders_help">Choose which phone folders are backed up and where each one goes.</string>
+    <string name="settings_camera_backup_rule_to">%1$s → %2$s</string>
+    <string name="settings_camera_backup_item_count">%1$d items</string>
+    <string name="settings_camera_backup_no_folders">No phone folders found.</string>
+    <string name="settings_camera_backup_destination_automatic">Automatic</string>
+    <string name="settings_camera_backup_choose_destination">Choose destination folder</string>
+    <string name="settings_camera_backup_use_automatic">Automatic: %1$s</string>
+    <string name="settings_camera_backup_not_indexed">Outside the photo folders: backups saved here will not show in the app.</string>
+    <string name="settings_camera_backup_new_folder">New folder here</string>
+    <string name="settings_camera_backup_create_and_use">Create and use</string>
+    <string name="settings_camera_backup_last_backup">Last backup: %1$s</string>
+    <string name="settings_camera_backup_never">Never backed up</string>
+    <string name="settings_camera_backup_pending">Pending: %1$d</string>
+    <string name="settings_camera_backup_permission_denied">Camera backup needs access to your photos and videos.</string>
+
     <!-- Sign out -->
     <string name="signout_title">Sign out?</string>
     <string name="signout_body">The session and the local copy of your library are removed from this device. Your photos stay on the server.</string>

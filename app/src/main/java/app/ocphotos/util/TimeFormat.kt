@@ -12,6 +12,9 @@ object TimeFormat {
     fun formatShortDate(epochSeconds: Long): String =
         SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(epochSeconds * 1000))
 
+    fun formatDateTime(epochSeconds: Long): String =
+        SimpleDateFormat("d MMM yyyy HH:mm", Locale.getDefault()).format(Date(epochSeconds * 1000))
+
     fun formatMonth(epochSeconds: Long): String =
         SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(epochSeconds * 1000))
 
