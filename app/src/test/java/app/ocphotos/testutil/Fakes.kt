@@ -152,9 +152,15 @@ class FakePhotosApi : PhotosApi {
     val addTagCalls = mutableListOf<Pair<Long, String>>()
     val removeTagCalls = mutableListOf<Pair<Long, String>>()
 
+    var statsResult: StatsResponse? = null
+    var onThisDayResult = listOf<AssetDto>()
+    var failOnThisDay = false
+    // Hook invoked at the start of onThisDay(); lets a test make it slow.
+    var onOnThisDay: suspend () -> Unit = {}
+
     override suspend fun stats(): StatsResponse {
         if (failStats) throw RuntimeException("unauthorized")
-        return StatsResponse(assets = all.size.toLong())
+        return statsResult ?: StatsResponse(assets = all.size.toLong())
     }
 
     override suspend fun assets(
@@ -192,7 +198,11 @@ class FakePhotosApi : PhotosApi {
 
     override suspend fun videoUrl(id: Long): VideoUrlResponse = VideoUrlResponse("/ocphotos-api/api/video/$id")
 
-    override suspend fun onThisDay(days: Int?): OnThisDayResponse = OnThisDayResponse()
+    override suspend fun onThisDay(days: Int?): OnThisDayResponse {
+        onOnThisDay()
+        if (failOnThisDay) throw RuntimeException("boom")
+        return OnThisDayResponse(onThisDayResult)
+    }
 
     override suspend fun highlights(): MemoriesResponse = MemoriesResponse()
 
@@ -202,7 +212,12 @@ class FakePhotosApi : PhotosApi {
 
     override suspend fun places(): PlacesResponse = PlacesResponse()
 
-    override suspend fun tags(): TagsResponse = TagsResponse(tagsResult)
+    var failTags = false
+
+    override suspend fun tags(): TagsResponse {
+        if (failTags) throw RuntimeException("boom")
+        return TagsResponse(tagsResult)
+    }
 
     override suspend fun tagAssets(tag: String): AssetsResponse = AssetsResponse()
 
