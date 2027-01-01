@@ -2,6 +2,7 @@ package app.ocphotos.data.local
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -18,4 +19,11 @@ interface AlbumDao {
 
     @Query("DELETE FROM albums")
     suspend fun clear()
+
+    /** One transaction, so the list is never seen empty in between. */
+    @Transaction
+    suspend fun replaceAll(albums: List<AlbumEntity>) {
+        clear()
+        upsertAll(albums)
+    }
 }

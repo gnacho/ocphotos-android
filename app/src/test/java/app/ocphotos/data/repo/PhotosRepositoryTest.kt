@@ -1,6 +1,8 @@
 package app.ocphotos.data.repo
 
+import app.ocphotos.testutil.FakeAlbumDao
 import app.ocphotos.testutil.FakePhotosApi
+import app.ocphotos.testutil.albumDto
 import app.ocphotos.testutil.assetDto
 import app.ocphotos.testutil.buildRepository
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +60,22 @@ class PhotosRepositoryTest {
 
         // The Mutex must prevent overlapping assets() calls.
         assertEquals(1, maxInFlight)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `albums deleted elsewhere leave the local copy`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi()
+        val albums = FakeAlbumDao()
+        val repo = buildRepository(api, albumDao = albums)
+
+        api.albumsResult = listOf(albumDto(1, "Old"), albumDto(2, "Kept"))
+        repo.refreshAlbums()
+        api.albumsResult = listOf(albumDto(2, "Kept"))
+        repo.refreshAlbums()
+
+        assertEquals(setOf(2L), albums.items.keys)
         Dispatchers.resetMain()
     }
 }
