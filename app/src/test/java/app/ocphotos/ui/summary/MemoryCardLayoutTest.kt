@@ -38,6 +38,42 @@ class MemoryCardLayoutTest {
     }
 
     @Test
+    fun `a phone shows one card and one dot per card`() {
+        val size = memoryCardSize(387f, count = 5)
+        assertEquals(1, size.visible)
+        assertEquals(5, size.dots)
+    }
+
+    @Test
+    fun `a foldable with two cards visible has one dot per reachable position`() {
+        val three = memoryCardSize(816f, count = 3)
+        assertEquals(2, three.visible)
+        assertEquals(2, three.dots)
+        val five = memoryCardSize(816f, count = 5)
+        assertEquals(2, five.visible)
+        assertEquals(4, five.dots)
+    }
+
+    @Test
+    fun `no dots when every card is visible`() {
+        val size = memoryCardSize(816f, count = 2)
+        assertEquals(2, size.visible)
+        assertEquals(1, size.dots)
+        assertFalse(size.scrollable)
+        assertEquals(1, memoryCardSize(336f, count = 1).dots)
+    }
+
+    @Test
+    fun `the last dot lights up at the end of the row`() {
+        // Fold with 5 years: 4 dots, the pager may stop on page 3 with pages 3 and 4 shown.
+        assertEquals(3, memoryDotIndex(firstVisible = 3, dots = 4, atEnd = true))
+        assertEquals(3, memoryDotIndex(firstVisible = 2, dots = 4, atEnd = true))
+        assertEquals(3, memoryDotIndex(firstVisible = 4, dots = 4, atEnd = false))
+        assertEquals(1, memoryDotIndex(firstVisible = 1, dots = 4, atEnd = false))
+        assertEquals(0, memoryDotIndex(firstVisible = 0, dots = 4, atEnd = false))
+    }
+
+    @Test
     fun `never goes below zero on a tiny width`() {
         assertEquals(0f, memoryCardSize(20f, count = 2).widthDp, 0.01f)
     }

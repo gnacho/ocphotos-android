@@ -149,12 +149,15 @@ private fun MemoryCarousel(groups: List<MemoryGroup>, onOpenAsset: (Long) -> Uni
                 }
             }
             if (size.scrollable) {
+                // One dot per reachable scroll position: with several cards visible the
+                // last ones can never become the current page.
+                val current = memoryDotIndex(pagerState.currentPage, size.dots, atEnd = !pagerState.canScrollForward)
                 Row(
                     Modifier.fillMaxWidth().padding(top = 8.dp),
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    repeat(groups.size) { index ->
-                        val selected = index == pagerState.currentPage
+                    repeat(size.dots) { index ->
+                        val selected = index == current
                         Box(
                             Modifier
                                 .padding(horizontal = 3.dp)
