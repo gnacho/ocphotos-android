@@ -148,9 +148,10 @@ class SummaryViewModelTest {
         // After a successful sync, a new Summary does not start another one.
         api.failAssets = false
         repo.sync()
+        val afterSync = api.assetPages
         SummaryViewModel(repo, nowSeconds = { now })
         advanceUntilIdle()
-        assertEquals(2, api.assetPages)
+        assertEquals(afterSync, api.assetPages)
     }
 
     @Test
