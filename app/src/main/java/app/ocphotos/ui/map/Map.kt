@@ -1,6 +1,5 @@
 package app.ocphotos.ui.map
 
-import android.graphics.Paint
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -50,15 +49,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import org.osmdroid.api.IGeoPoint
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.simplefastpoint.LabelledGeoPoint
-import org.osmdroid.views.overlay.simplefastpoint.SimpleFastPointOverlay
-import org.osmdroid.views.overlay.simplefastpoint.SimpleFastPointOverlayOptions
-import org.osmdroid.views.overlay.simplefastpoint.SimplePointTheme
 
 // The map no longer downloads /geo (3 MB on a 64k library) up front: that list was only
 // used to find the photos of the tapped place, which the server now resolves per place
@@ -176,41 +170,6 @@ const val MAP_MAX_ZOOM = 19.0
 fun placeLabel(place: PlaceDto): String =
     place.name?.takeIf { it.isNotBlank() } ?: "%.3f, %.3f".format(java.util.Locale.ROOT, place.lat, place.lon)
 
-// One overlay that draws every place as a point. Hundreds of osmdroid Markers (one
-// View-like object each, rebuilt on every recomposition) were what made the map
-// crawl; this overlay decimates points that fall in the same screen cell.
-private fun placesOverlay(
-    places: List<PlaceDto>,
-    density: Float,
-    pointColor: Int,
-    selectedColor: Int,
-    textColor: Int,
-    onClick: (Int) -> Unit,
-): SimpleFastPointOverlay {
-    val points: List<IGeoPoint> = places.map { LabelledGeoPoint(it.lat, it.lon, placeLabel(it)) }
-    val options = SimpleFastPointOverlayOptions.getDefaultStyle()
-        .setAlgorithm(SimpleFastPointOverlayOptions.RenderingAlgorithm.MEDIUM_OPTIMIZATION)
-        .setSymbol(SimpleFastPointOverlayOptions.Shape.CIRCLE)
-        .setCellSize((24 * density).toInt())
-        .setRadius(7 * density)
-        .setSelectedRadius(10 * density)
-        .setIsClickable(true)
-        .setPointStyle(Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = pointColor })
-        .setSelectedPointStyle(Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = selectedColor })
-        .setTextStyle(
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = textColor
-                textSize = 12 * density
-                textAlign = Paint.Align.CENTER
-            },
-        )
-        .setLabelPolicy(SimpleFastPointOverlayOptions.LabelPolicy.DENSITY_THRESHOLD)
-        .setMaxNShownLabels(40)
-    return SimpleFastPointOverlay(SimplePointTheme(points, true), options).apply {
-        setOnClickListener { _, index -> if (index != null) onClick(index) }
-    }
-}
-
 @Composable
 fun MapScreen(
     viewModel: MapViewModel,
@@ -227,7 +186,7 @@ fun MapScreen(
     val density = LocalDensity.current.density
     val pointColor = MaterialTheme.colorScheme.primary.toArgb()
     val selectedColor = MaterialTheme.colorScheme.tertiary.toArgb()
-    val textColor = MaterialTheme.colorScheme.onSurface.toArgb()
+    val textColor = MaterialTheme.colorScheme.onPrimary.toArgb()
     val onSelect by rememberUpdatedState<(PlaceDto) -> Unit>(viewModel::select)
 
     val mapView = remember {
@@ -247,18 +206,17 @@ fun MapScreen(
     // Frame the places once, when the first list arrives (cached or fresh): a later
     // list must not undo the user's panning and zooming.
     val framed = remember { booleanArrayOf(false) }
-    val overlayHolder = remember { arrayOfNulls<SimpleFastPointOverlay>(1) }
+    val overlayHolder = remember { arrayOfNulls<PlaceClustersOverlay>(1) }
 
     // The overlay is rebuilt only when the list changes, not on every recomposition.
     DisposableEffect(places, pointColor, selectedColor, textColor) {
-        val overlay = placesOverlay(places, density, pointColor, selectedColor, textColor) { index ->
-            places.getOrNull(index)?.let(onSelect)
-        }
+        val overlay = PlaceClustersOverlay(places, density, pointColor, selectedColor, textColor) { onSelect(it) }
+        overlay.selected = viewModel.selected.value
         mapView.overlays.add(overlay)
         overlayHolder[0] = overlay
         if (places.isNotEmpty() && !framed[0]) {
             framed[0] = true
-            val points = places.map { GeoPoint(it.lat, it.lon) }
+            val points = places.map { GeoPoint(it.drawLat, it.drawLon) }
             val frame = {
                 val box = BoundingBox.fromGeoPoints(points)
                 if (box.latitudeSpan < 1e-4 && box.longitudeSpanWithDateLine < 1e-4) {
@@ -280,8 +238,7 @@ fun MapScreen(
     // Keep the highlighted point in step with the panel (closing it, or a new list).
     LaunchedEffect(selected, places) {
         val overlay = overlayHolder[0] ?: return@LaunchedEffect
-        val index = selected?.let { s -> places.indexOfFirst { it.lat == s.lat && it.lon == s.lon } }
-        overlay.selectedPoint = index?.takeIf { it >= 0 }
+        overlay.selected = selected
         mapView.invalidate()
     }
 
