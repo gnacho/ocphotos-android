@@ -1,34 +1,57 @@
 package app.ocphotos.ui.map
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.BottomSheetScaffold
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetScaffoldState
+import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.ViewModel
@@ -49,6 +72,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
@@ -83,6 +107,11 @@ class MapViewModel(
 
     private val _selectedError = MutableStateFlow<UiError?>(null)
     val selectedError: StateFlow<UiError?> = _selectedError.asStateFlow()
+
+    // The place sheet is collapsed (name, count, ribbon) or expanded (grid with every
+    // photo of the place). Only meaningful while a place is selected.
+    private val _sheetExpanded = MutableStateFlow(false)
+    val sheetExpanded: StateFlow<Boolean> = _sheetExpanded.asStateFlow()
 
     // Set once the server answered, so a slow cache read never paints an older list
     // over a fresh one.
@@ -124,6 +153,7 @@ class MapViewModel(
     fun select(place: PlaceDto) {
         selectJob?.cancel()
         _selected.value = place
+        _sheetExpanded.value = false
         _selectedAssets.value = emptyList()
         _selectedError.value = null
         _selectedLoading.value = true
@@ -143,9 +173,26 @@ class MapViewModel(
     fun clearSelection() {
         selectJob?.cancel()
         _selected.value = null
+        _sheetExpanded.value = false
         _selectedAssets.value = emptyList()
         _selectedError.value = null
         _selectedLoading.value = false
+    }
+
+    fun expandSheet() {
+        if (_selected.value != null) _sheetExpanded.value = true
+    }
+
+    fun collapseSheet() {
+        _sheetExpanded.value = false
+    }
+
+    // Back steps down one level: expanded -> collapsed -> closed. False when there was
+    // nothing to close, so the caller lets the system handle it.
+    fun back(): Boolean = when {
+        _selected.value == null -> false
+        _sheetExpanded.value -> { collapseSheet(); true }
+        else -> { clearSelection(); true }
     }
 
     companion object {
@@ -170,10 +217,12 @@ const val MAP_MAX_ZOOM = 19.0
 fun placeLabel(place: PlaceDto): String =
     place.name?.takeIf { it.isNotBlank() } ?: "%.3f, %.3f".format(java.util.Locale.ROOT, place.lat, place.lon)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapScreen(
     viewModel: MapViewModel,
-    onOpenAsset: (Long) -> Unit,
+    // The tapped photo and the set the viewer swipes through: every photo of the place.
+    onOpenAsset: (Long, List<AssetEntity>) -> Unit,
 ) {
     val places by viewModel.places.collectAsState()
     val loading by viewModel.loading.collectAsState()
@@ -182,6 +231,7 @@ fun MapScreen(
     val selectedAssets by viewModel.selectedAssets.collectAsState()
     val selectedLoading by viewModel.selectedLoading.collectAsState()
     val selectedError by viewModel.selectedError.collectAsState()
+    val sheetExpanded by viewModel.sheetExpanded.collectAsState()
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val pointColor = MaterialTheme.colorScheme.primary.toArgb()
@@ -243,76 +293,217 @@ fun MapScreen(
         mapView.invalidate()
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
-            if (!loading && places.isEmpty()) {
-                Surface(Modifier.fillMaxSize()) {
-                    StatusBox(loading = false, error = error, empty = error == null, emptyLabel = R.string.empty_geo)
-                }
+    val sheetState = rememberStandardBottomSheetState(
+        initialValue = sheetValue(selected != null, sheetExpanded),
+        skipHiddenState = false,
+    )
+    val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
+    // ViewModel -> sheet: a new place, back, or the close button.
+    LaunchedEffect(selected != null, sheetExpanded) {
+        val target = sheetValue(selected != null, sheetExpanded)
+        if (sheetState.currentValue != target || sheetState.targetValue != target) {
+            when (target) {
+                SheetValue.Hidden -> sheetState.hide()
+                SheetValue.Expanded -> sheetState.expand()
+                SheetValue.PartiallyExpanded -> sheetState.partialExpand()
             }
-            if (loading) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
-            } else if (error != null && places.isNotEmpty()) {
-                Surface(
-                    tonalElevation = 4.dp,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(8.dp),
+        }
+    }
+    // Sheet -> ViewModel: the user dragged it up, down, or off the screen.
+    LaunchedEffect(sheetState) {
+        snapshotFlow { sheetState.currentValue }.collect { value ->
+            when (value) {
+                SheetValue.Hidden -> if (viewModel.selected.value != null) viewModel.clearSelection()
+                SheetValue.Expanded -> viewModel.expandSheet()
+                SheetValue.PartiallyExpanded -> viewModel.collapseSheet()
+            }
+        }
+    }
+    BackHandler(enabled = selected != null) { viewModel.back() }
+
+    // While the sheet slides away after closing, it keeps showing the last place.
+    val lastShown = remember { arrayOfNulls<Any>(2) }
+    if (selected != null) {
+        lastShown[0] = selected
+        lastShown[1] = selectedAssets
+    }
+    val shownPlace = selected ?: lastShown[0] as PlaceDto?
+    @Suppress("UNCHECKED_CAST")
+    val shownAssets = if (selected != null) selectedAssets else (lastShown[1] as List<AssetEntity>?).orEmpty()
+
+    var headerHeight by remember { mutableIntStateOf(0) }
+    var bodyHeight by remember { mutableIntStateOf(0) }
+    val ribbonPx = with(LocalDensity.current) { PLACE_RIBBON_HEIGHT.toPx() }
+    // Until the header is measured, a guess close to its real height.
+    val peek = if (headerHeight == 0) PLACE_PEEK_FALLBACK else with(LocalDensity.current) { headerHeight.toDp() } + PLACE_RIBBON_HEIGHT
+    // 0 collapsed .. 1 expanded, read in the layout phase so dragging does not recompose.
+    val expandFraction: () -> Float = {
+        val collapsedOffset = bodyHeight - (headerHeight + ribbonPx)
+        val offset = runCatching { sheetState.requireOffset() }.getOrNull()
+        if (offset == null || collapsedOffset <= 0f) 0f else ((collapsedOffset - offset) / collapsedOffset).coerceIn(0f, 1f)
+    }
+
+    BottomSheetScaffold(
+        scaffoldState = scaffoldState,
+        sheetPeekHeight = peek,
+        sheetDragHandle = null,
+        sheetContent = {
+            val place = shownPlace
+            if (place != null) {
+                PlaceSheet(
+                    place = place,
+                    assets = shownAssets,
+                    loading = selectedLoading,
+                    error = selectedError,
+                    expanded = sheetExpanded,
+                    expandFraction = expandFraction,
+                    onHeaderHeight = { headerHeight = it },
+                    onToggle = { if (sheetExpanded) viewModel.collapseSheet() else viewModel.expandSheet() },
+                    onClose = viewModel::clearSelection,
+                    onOpen = { onOpenAsset(it, shownAssets) },
+                )
+            }
+        },
+    ) { padding ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(top = padding.calculateTopPadding())
+                .onSizeChanged { bodyHeight = it.height },
+        ) {
+        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        if (!loading && places.isEmpty()) {
+            Surface(Modifier.fillMaxSize()) {
+                StatusBox(loading = false, error = error, empty = error == null, emptyLabel = R.string.empty_geo)
+            }
+        }
+        if (loading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+        } else if (error != null && places.isNotEmpty()) {
+            Surface(
+                tonalElevation = 4.dp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(8.dp),
+            ) {
+                Text(
+                    text = error!!.asText(),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+        }
+    }
+}
+
+private val PLACE_RIBBON_HEIGHT = 112.dp
+
+private val PLACE_PEEK_FALLBACK = 200.dp
+
+// Where the sheet should be for a selection state: no place -> gone.
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun sheetValue(hasPlace: Boolean, expanded: Boolean): SheetValue = when {
+    !hasPlace -> SheetValue.Hidden
+    expanded -> SheetValue.Expanded
+    else -> SheetValue.PartiallyExpanded
+}
+
+// The place sheet: handle, name and count, then the ribbon while collapsed, which
+// shrinks away as the sheet is dragged up and gives way to the grid with every photo.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlaceSheet(
+    place: PlaceDto,
+    assets: List<AssetEntity>,
+    loading: Boolean,
+    error: UiError?,
+    expanded: Boolean,
+    expandFraction: () -> Float,
+    onHeaderHeight: (Int) -> Unit,
+    onToggle: () -> Unit,
+    onClose: () -> Unit,
+    onOpen: (Long) -> Unit,
+) {
+    val toggleLabel = stringResource(if (expanded) R.string.place_sheet_collapse else R.string.place_sheet_expand)
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.onSizeChanged { onHeaderHeight(it.height) }) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClickLabel = toggleLabel, onClick = onToggle)
+                    .semantics { contentDescription = toggleLabel },
+            ) {
+                BottomSheetDefaults.DragHandle()
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            ) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clickable(onClickLabel = toggleLabel, onClick = onToggle)
+                        .padding(vertical = 4.dp),
                 ) {
+                    Text(text = placeLabel(place), style = MaterialTheme.typography.titleSmall)
                     Text(
-                        text = error!!.asText(),
+                        text = pluralStringResource(R.plurals.place_photos, place.count, place.count),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!expanded && assets.isNotEmpty()) {
+                    TextButton(onClick = onToggle) { Text(stringResource(R.string.place_see_all)) }
+                }
+                TextButton(onClick = onClose) { Text(stringResource(R.string.action_close)) }
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clipToBounds()
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val height = (placeable.height * (1f - expandFraction())).roundToInt()
+                    layout(placeable.width, height) { placeable.place(0, 0) }
+                }
+                .graphicsLayer { alpha = 1f - expandFraction() },
+        ) {
+            Box(Modifier.fillMaxWidth().height(PLACE_RIBBON_HEIGHT).padding(8.dp)) {
+                when {
+                    loading -> LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.Center))
+                    error != null -> Text(
+                        text = error.asText(),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
+                    else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(assets, key = { it.id }) { asset ->
+                            AssetThumb(
+                                asset = asset,
+                                modifier = Modifier.size(96.dp).clickable { onOpen(asset.id) },
+                            )
+                        }
+                    }
                 }
             }
         }
-
-        val place = selected
-        if (place != null) {
-            Surface(tonalElevation = 4.dp) {
-                Column(Modifier.padding(8.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(text = placeLabel(place), style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                text = pluralStringResource(R.plurals.place_photos, place.count, place.count),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.action_close),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable { viewModel.clearSelection() }.padding(4.dp),
-                        )
-                    }
-                    when {
-                        selectedLoading -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                        selectedError != null -> Text(
-                            text = selectedError!!.asText(),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(vertical = 8.dp),
-                        )
-                        else -> Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        ) {
-                            selectedAssets.forEach { asset ->
-                                AssetThumb(
-                                    asset = asset,
-                                    modifier = Modifier
-                                        .size(96.dp)
-                                        .clickable { onOpenAsset(asset.id) },
-                                )
-                            }
-                        }
-                    }
-                }
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(96.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = PaddingValues(2.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .graphicsLayer { alpha = expandFraction() },
+        ) {
+            items(assets, key = { it.id }) { asset ->
+                AssetThumb(
+                    asset = asset,
+                    modifier = Modifier.aspectRatio(1f).clickable { onOpen(asset.id) },
+                )
             }
         }
     }

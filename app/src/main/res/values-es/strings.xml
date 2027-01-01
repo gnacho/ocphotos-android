@@ -178,6 +178,9 @@
         <item quantity="one">%1$d foto</item>
         <item quantity="other">%1$d fotos</item>
     </plurals>
+    <string name="place_see_all">Ver todas</string>
+    <string name="place_sheet_expand">Mostrar todas las fotos de este lugar</string>
+    <string name="place_sheet_collapse">Contraer</string>
 
     <!-- Acerca de -->
     <string name="about_description">Tus fotos de OpenCloud, en el móvil.</string>

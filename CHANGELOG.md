@@ -12,6 +12,7 @@ From 0.2.19 on, CI refuses a build whose version has no entry here.
 - A zoomed-in photo can be moved with one finger, not only with two (#86).
 - The map opens at once: it draws the last known places straight away, no longer downloads every geotagged photo, and draws all places in one layer. Pinch and pan are no longer taken over by the navigation drawer (#103).
 - Map places are grouped by zoom level: each bubble shows how many photos it holds, tapping a group zooms in and tapping a single place opens it. Before, overlapping places were hidden instead of grouped (#105).
+- Tapping a map place opens a sheet that can be dragged up (or opened with "See all") to show every photo of the place in a grid; a photo opens the viewer on that place's photos only. Dragging down collapses it and then closes it, and Back does the same (#107).
 
 ## 0.2.27 (2026-12-30)
 

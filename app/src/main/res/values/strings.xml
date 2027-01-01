@@ -180,6 +180,9 @@
         <item quantity="one">%1$d photo</item>
         <item quantity="other">%1$d photos</item>
     </plurals>
+    <string name="place_see_all">See all</string>
+    <string name="place_sheet_expand">Show every photo of this place</string>
+    <string name="place_sheet_collapse">Collapse</string>
 
     <!-- About -->
     <string name="about_description">Your OpenCloud photos, on your phone.</string>
