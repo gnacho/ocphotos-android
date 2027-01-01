@@ -100,6 +100,7 @@ import app.ocphotos.ui.theme.OcphotosTheme
 import app.ocphotos.ui.timeline.TimelineScreen
 import app.ocphotos.ui.timeline.TimelineViewModel
 import app.ocphotos.ui.viewer.ViewerScreen
+import app.ocphotos.ui.viewer.ViewerSets
 import app.ocphotos.ui.viewer.ViewerViewModel
 import app.ocphotos.update.InstallPermissionDialog
 import app.ocphotos.update.UpdateDialog
@@ -401,7 +402,7 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("map") {
                         val vm: MapViewModel = viewModel(factory = MapViewModel.factory(repository))
-                        MapScreen(vm) { navController.navigate("viewer/$it") }
+                        MapScreen(vm) { id, set -> navController.navigate("viewer/$id?set=${ViewerSets.put(set)}") }
                     }
                     composable("favorites") {
                         val vm: FlowAssetsViewModel = viewModel(
@@ -543,13 +544,21 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     composable(
-                        "viewer/{id}",
-                        arguments = listOf(navArgument("id") { type = NavType.LongType }),
+                        "viewer/{id}?set={set}",
+                        arguments = listOf(
+                            navArgument("id") { type = NavType.LongType },
+                            navArgument("set") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            },
+                        ),
                     ) { entry ->
                         val id = entry.arguments?.getLong("id") ?: 0L
+                        val setKey = entry.arguments?.getString("set")
                         val vm: ViewerViewModel = viewModel(
-                            key = "viewer-$id",
-                            factory = ViewerViewModel.factory(repository, id),
+                            key = "viewer-$id-${setKey.orEmpty()}",
+                            factory = ViewerViewModel.factory(repository, id, ViewerSets.get(setKey)),
                         )
                         ViewerScreen(viewModel = vm, onClose = { navController.popBackStack() })
                     }

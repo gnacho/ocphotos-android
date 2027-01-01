@@ -27,7 +27,7 @@ import java.io.IOException
 
 // #103: the map painted nothing until a 12 s GET /places answered, then downloaded
 // 3 MB of /geo it only needed to open a place.
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 class MapViewModelTest {
 
     private val madrid = PlaceDto(40.42, -3.70, count = 2, coverId = 1, name = "Madrid")
@@ -173,6 +173,93 @@ class MapViewModelTest {
         assertNotNull(vm.selectedError.value)
         assertNull("the map error is for the list, not the panel", vm.error.value)
         assertFalse(vm.selectedLoading.value)
+    }
+
+    private fun TestScope.sheetVm(fetch: suspend (PlaceDto) -> List<AssetEntity>): MapViewModel {
+        main()
+        val vm = MapViewModel(cachedPlaces = { null }, fetchPlaces = { listOf(madrid, bcn) }, fetchPlaceAssets = fetch)
+        advanceUntilIdle()
+        return vm
+    }
+
+    // #107: the place panel could show the count but never all the photos.
+    @Test
+    fun `selecting a place opens the sheet collapsed`() = runTest {
+        val vm = sheetVm { emptyList() }
+        vm.select(madrid)
+        advanceUntilIdle()
+        assertEquals(madrid, vm.selected.value)
+        assertFalse(vm.sheetExpanded.value)
+    }
+
+    @Test
+    fun `the sheet expands only while a place is selected`() = runTest {
+        val vm = sheetVm { emptyList() }
+        vm.expandSheet()
+        assertFalse("nothing selected, nothing to expand", vm.sheetExpanded.value)
+        vm.select(madrid)
+        vm.expandSheet()
+        assertTrue(vm.sheetExpanded.value)
+        vm.collapseSheet()
+        assertFalse(vm.sheetExpanded.value)
+        assertEquals("collapsing keeps the place", madrid, vm.selected.value)
+    }
+
+    @Test
+    fun `tapping another place switches it and collapses the sheet`() = runTest {
+        val vm = sheetVm { p -> if (p == madrid) listOf(assetDto(1, 10).toEntity()) else listOf(assetDto(3, 30).toEntity()) }
+        vm.select(madrid)
+        advanceUntilIdle()
+        vm.expandSheet()
+        vm.select(bcn)
+        advanceUntilIdle()
+        assertEquals(bcn, vm.selected.value)
+        assertFalse(vm.sheetExpanded.value)
+        assertEquals(listOf(3L), vm.selectedAssets.value.map { it.id })
+    }
+
+    @Test
+    fun `back goes expanded then collapsed then closed`() = runTest {
+        val vm = sheetVm { emptyList() }
+        assertFalse("nothing open: the system handles back", vm.back())
+        vm.select(madrid)
+        vm.expandSheet()
+        assertTrue(vm.back())
+        assertEquals(madrid, vm.selected.value)
+        assertFalse(vm.sheetExpanded.value)
+        assertTrue(vm.back())
+        assertNull(vm.selected.value)
+        assertFalse(vm.back())
+    }
+
+    @Test
+    fun `closing resets the sheet`() = runTest {
+        val vm = sheetVm { emptyList() }
+        vm.select(madrid)
+        vm.expandSheet()
+        vm.clearSelection()
+        assertNull(vm.selected.value)
+        assertFalse(vm.sheetExpanded.value)
+        vm.select(bcn)
+        assertFalse("a new place starts collapsed", vm.sheetExpanded.value)
+    }
+
+    @Test
+    fun `every photo of the place is kept for the grid, not only a ribbon's worth`() = runTest {
+        val many = (1L..250L).map { assetDto(it, it).toEntity() }
+        val vm = sheetVm { many }
+        vm.select(madrid.copy(count = 250))
+        advanceUntilIdle()
+        vm.expandSheet()
+        assertEquals(250, vm.selectedAssets.value.size)
+        assertEquals(many.map { it.id }, vm.selectedAssets.value.map { it.id })
+    }
+
+    @Test
+    fun `sheet value follows the selection`() {
+        assertEquals(androidx.compose.material3.SheetValue.Hidden, sheetValue(hasPlace = false, expanded = true))
+        assertEquals(androidx.compose.material3.SheetValue.PartiallyExpanded, sheetValue(hasPlace = true, expanded = false))
+        assertEquals(androidx.compose.material3.SheetValue.Expanded, sheetValue(hasPlace = true, expanded = true))
     }
 
     @Test
