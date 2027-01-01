@@ -209,4 +209,16 @@
     <string name="update_permission_title">Permitir instalaciones</string>
     <string name="update_permission_message">Android necesita tu permiso para que esta app instale la actualización. Concédelo en el ajuste del sistema que se abrirá a continuación.</string>
     <string name="update_permission_open">Abrir ajuste</string>
+
+    <!-- Resumen (#100) -->
+    <string name="nav_summary">Resumen</string>
+    <string name="summary_sections">Ir a</string>
+    <string name="summary_see_all">Ver todo</string>
+    <string name="summary_this_year">Este año</string>
+    <string name="summary_open_memory">abrir la foto</string>
+    <plurals name="summary_years_ago">
+        <item quantity="one">Hace %1$d año</item>
+        <item quantity="many">Hace %1$d años</item>
+        <item quantity="other">Hace %1$d años</item>
+    </plurals>
 </resources>

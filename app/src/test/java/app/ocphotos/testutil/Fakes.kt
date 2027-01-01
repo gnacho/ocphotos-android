@@ -195,7 +195,16 @@ class FakePhotosApi : PhotosApi {
 
     override suspend fun onThisDay(days: Int?): OnThisDayResponse = OnThisDayResponse()
 
-    override suspend fun highlights(): MemoriesResponse = MemoriesResponse()
+    var highlightsResult = MemoriesResponse()
+    var failHighlights = false
+    // Hook invoked at the start of highlights(); lets a test make it slow.
+    var onHighlights: suspend () -> Unit = {}
+
+    override suspend fun highlights(): MemoriesResponse {
+        onHighlights()
+        if (failHighlights) throw RuntimeException("boom")
+        return highlightsResult
+    }
 
     override suspend fun calendar(): CalendarResponse = CalendarResponse()
 
