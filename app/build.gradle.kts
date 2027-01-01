@@ -12,6 +12,25 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Debug builds carry build metadata from git after a "+" (#114), e.g.
+// 0.2.27+dev.18.693cf30: commits since the last tag and the short commit, plus
+// ".dirty" with local changes. AppVersion ignores the "+" part, so the in-app
+// updater still compares against the release version. Release builds are untouched.
+fun debugVersionSuffix(): String {
+    val described = runCatching {
+        providers.exec {
+            commandLine("git", "describe", "--tags", "--long", "--always", "--dirty")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim()
+    }.getOrDefault("")
+    val m = Regex("""^.*-(\d+)-g([0-9a-f]+)(-dirty)?$""").find(described)
+    return when {
+        m != null -> "+dev.${m.groupValues[1]}.${m.groupValues[2]}" + if (m.groupValues[3].isNotEmpty()) ".dirty" else ""
+        described.matches(Regex("[0-9a-f]{7,}(-dirty)?")) -> "+dev.${described.replace("-dirty", ".dirty")}"
+        else -> "+dev"
+    }
+}
+
 android {
     namespace = "app.ocphotos"
     compileSdk = 37
@@ -36,6 +55,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            versionNameSuffix = debugVersionSuffix()
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
