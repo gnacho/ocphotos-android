@@ -74,6 +74,21 @@ a otro sin reinstalar.
 - `./gradlew :app:assembleRelease` (firmado si existe `keystore.properties`,
   sin firmar si no)
 
+## Canal dev
+
+Las builds de prueba se distribuyen como una app aparte, `app.ocphotos.dev`
+("ocphotos dev", icono naranja), que se instala junto a la estable. Es una
+build release (con R8) firmada con su propia clave, su versionCode es la hora
+del commit de HEAD en minutos desde 2026-01-01 y su actualizador interno lee el
+repositorio F-Droid de arriba en lugar de GitHub Releases, y ofrece la build de
+versionCode más alto.
+
+- `./gradlew :app:assembleDev` (firmado si existe
+  `~/.android-keys/ocphotos-dev.properties` o `$OCPHOTOS_DEV_KEYSTORE_PROPS`,
+  sin firmar si no)
+- `scripts/publish-dev.sh [--no-deploy]` la compila desde un árbol limpio,
+  comprueba el firmante y la publica en el repositorio F-Droid
+
 ## Uso
 
 Inicia sesión con la URL de tu servidor OpenCloud, tu usuario y una contraseña

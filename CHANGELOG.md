@@ -7,6 +7,7 @@ From 0.2.19 on, CI refuses a build whose version has no entry here.
 
 ## Unreleased
 
+- A separate dev build, `app.ocphotos.dev` ("ocphotos dev"), installs next to the stable app, is signed with its own key and updates itself from the F-Droid repository by versionCode; `scripts/publish-dev.sh` builds and publishes it (#116).
 - Debug builds show their git build in the version (for example `0.2.27+dev.18.693cf30`), so a test APK can be told apart from the release (#114).
 - Opt-in "Camera backup" uploads new phone photos and videos to the OpenCloud personal space over WebDAV, with per-folder rules (choose which phone folders are backed up and, for each, browse the personal space to pick any destination folder or name a new one), plus Wi-Fi only, only while charging and include existing options (#85).
 - The "On this day" cards on the Summary are near-square (5:4) and at most 400dp wide, so an unfolded foldable or tablet shows several side by side instead of one wide banner (#108).

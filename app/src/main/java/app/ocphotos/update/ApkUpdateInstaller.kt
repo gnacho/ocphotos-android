@@ -20,7 +20,8 @@ import java.security.MessageDigest
 
 /**
  * Downloads the APK of a release into the app's cache and hands it to the system installer. Only
- * the assets of this repository's releases are downloaded, over HTTPS, and the file is kept only
+ * files under [downloadBase] are downloaded (this repository's GitHub releases, or the F-Droid
+ * repository for the dev build), over HTTPS, and the file is kept only
  * when it matches the SHA-256 the release publishes for it.
  *
  * Installing a build signed with another key is refused by Android itself: the checksum only
@@ -138,7 +139,10 @@ class ApkUpdateInstaller(
             ?.firstOrNull { versionOfApk(it.name) != null }
             ?: return null
         val version = versionOfApk(file.name) ?: return null
-        return DownloadedUpdate(version, file.length())
+        val code = runCatching {
+            context.packageManager.getPackageArchiveInfo(file.path, 0)?.longVersionCode
+        }.getOrNull()
+        return DownloadedUpdate(version, file.length(), code)
     }
 
     override fun deleteDownloaded() {

@@ -192,6 +192,7 @@ class MainActivity : ComponentActivity() {
             container.updateRepository,
             container.updateInstaller,
             BuildConfig.VERSION_NAME,
+            BuildConfig.VERSION_CODE.toLong().takeIf { container.updatesByVersionCode },
         )
     }
 

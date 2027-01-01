@@ -5,6 +5,15 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// The dev build (#116) has its own signing key, kept outside the repository. Without the file
+// (CI, other machines) the dev APK is built unsigned instead of failing the build.
+val devKeystoreProps = Properties().apply {
+    val path = System.getenv("OCPHOTOS_DEV_KEYSTORE_PROPS")
+        ?: "${System.getProperty("user.home")}/.android-keys/ocphotos-dev.properties"
+    val f = file(path)
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -31,6 +40,20 @@ fun debugVersionSuffix(): String {
     }
 }
 
+// versionCode of the dev build (#116): minutes from 2026-01-01T00:00Z to the commit time of
+// HEAD. It grows with every commit regardless of the stable versionCode (the dev build is a
+// separate package), its in-app updater compares by it, and rebuilding the same commit gives
+// the same code. Without git it falls back to 1.
+fun devVersionCode(): Int {
+    val committed = runCatching {
+        providers.exec {
+            commandLine("git", "log", "-1", "--format=%ct")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim().toLong()
+    }.getOrNull() ?: return 1
+    return ((committed - 1_767_225_600L) / 60).toInt().coerceAtLeast(1)
+}
+
 android {
     namespace = "app.ocphotos"
     compileSdk = 37
@@ -45,6 +68,16 @@ android {
             }
         }
     }
+    if (devKeystoreProps.isNotEmpty()) {
+        signingConfigs {
+            create("dev") {
+                storeFile = file(devKeystoreProps["storeFile"] as String)
+                storePassword = devKeystoreProps["storePassword"] as String
+                keyAlias = devKeystoreProps["keyAlias"] as String
+                keyPassword = devKeystoreProps["keyPassword"] as String
+            }
+        }
+    }
 
     defaultConfig {
         applicationId = "app.ocphotos"
@@ -52,6 +85,7 @@ android {
         targetSdk = 37
         versionCode = 25
         versionName = "0.2.27"
+        buildConfigField("String", "UPDATE_CHANNEL", "\"github\"")
     }
 
     buildTypes {
@@ -68,6 +102,17 @@ android {
             if (keystoreProps.isNotEmpty()) {
                 signingConfig = signingConfigs.getByName("release")
             }
+        }
+        // "ocphotos dev" (#116): a release build (R8 included, so shrinking is tried before a
+        // release) installed next to the stable app, signed with its own key and updating
+        // itself from the F-Droid repository. Its versionCode is set in androidComponents below.
+        create("dev") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = debugVersionSuffix()
+            matchingFallbacks += "release"
+            signingConfig = if (devKeystoreProps.isNotEmpty()) signingConfigs.getByName("dev") else null
+            buildConfigField("String", "UPDATE_CHANNEL", "\"fdroid-dev\"")
         }
     }
 
@@ -87,6 +132,13 @@ android {
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("dev")) { variant ->
+        val code = devVersionCode()
+        variant.outputs.forEach { it.versionCode.set(code) }
     }
 }
 

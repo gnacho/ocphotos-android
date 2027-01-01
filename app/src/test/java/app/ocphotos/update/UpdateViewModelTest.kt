@@ -259,4 +259,32 @@ class UpdateViewModelTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test
+    fun `the dev build keeps a downloaded APK with a higher versionCode`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            // Same version numbers: only the versionCode tells the dev builds apart.
+            val installer = FakeInstaller(kept = DownloadedUpdate("0.2.27+dev.1.aaaaaaa", 1000, 524100))
+            val vm = UpdateViewModel(FakeUpdateRepository(), installer, "0.2.27+dev.9.bbbbbbb", 524000)
+            advanceUntilIdle()
+            assertEquals("0.2.27+dev.1.aaaaaaa", vm.state.value.ready)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `the dev build deletes a downloaded APK that is not newer by versionCode`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val installer = FakeInstaller(kept = DownloadedUpdate("0.2.28+dev.1.aaaaaaa", 1000, 524000))
+            val vm = UpdateViewModel(FakeUpdateRepository(), installer, "0.2.27+dev.9.bbbbbbb", 524000)
+            advanceUntilIdle()
+            assertNull(vm.state.value.ready)
+            assertTrue(installer.deleted)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 }

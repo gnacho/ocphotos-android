@@ -2,6 +2,7 @@ package app.ocphotos.di
 
 import android.content.Context
 import androidx.room.Room
+import app.ocphotos.BuildConfig
 import app.ocphotos.backup.AndroidMediaStoreSource
 import app.ocphotos.backup.CameraBackupEngine
 import app.ocphotos.backup.MediaStoreSource
@@ -18,6 +19,8 @@ import app.ocphotos.data.settings.DataStoreSettingsStore
 import app.ocphotos.data.settings.SettingsStore
 import app.ocphotos.update.ApkUpdateInstaller
 import app.ocphotos.update.DataStoreUpdateStore
+import app.ocphotos.update.FdroidIndex
+import app.ocphotos.update.FdroidUpdateRepository
 import app.ocphotos.update.GitHubReleases
 import app.ocphotos.update.GitHubUpdateRepository
 import app.ocphotos.update.UpdateInstaller
@@ -100,7 +103,8 @@ class AppContainer(context: Context) {
         placesCache = FilePlacesCache(File(appContext.cacheDir, "places.json")),
     )
 
-    // The updater talks to GitHub only: no credentials, no interceptors of the photos API.
+    // The updater talks to GitHub (or the F-Droid repository, for the dev build) only: no
+    // credentials, no interceptors of the photos API.
     private val updateHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -108,11 +112,32 @@ class AppContainer(context: Context) {
             .build()
     }
 
+    /**
+     * The dev build (`app.ocphotos.dev`, #116) updates from the project's F-Droid repository and
+     * compares builds by versionCode; every other build reads this repository's GitHub releases.
+     */
+    val updatesByVersionCode: Boolean = BuildConfig.UPDATE_CHANNEL == CHANNEL_FDROID_DEV
+
     val updateInstaller: UpdateInstaller by lazy {
-        ApkUpdateInstaller(appContext, updateHttpClient)
+        if (updatesByVersionCode) {
+            ApkUpdateInstaller(appContext, updateHttpClient, "$FDROID_REPO/")
+        } else {
+            ApkUpdateInstaller(appContext, updateHttpClient)
+        }
     }
 
     val updateRepository: UpdateRepository by lazy {
+        if (updatesByVersionCode) {
+            return@lazy FdroidUpdateRepository(
+                fetchReleases = {
+                    withContext(Dispatchers.IO) {
+                        FdroidIndex.fetch(updateHttpClient, FDROID_REPO, appContext.packageName)
+                    }
+                },
+                store = DataStoreUpdateStore(appContext),
+                installedVersionCode = BuildConfig.VERSION_CODE.toLong(),
+            )
+        }
         GitHubUpdateRepository(
             fetchReleases = {
                 withContext(Dispatchers.IO) {
@@ -139,5 +164,10 @@ class AppContainer(context: Context) {
         /** The repository the app's releases are published from. */
         const val UPDATE_OWNER = "gnacho"
         const val UPDATE_REPO = "ocphotos-android"
+
+        const val CHANNEL_FDROID_DEV = "fdroid-dev"
+
+        /** The F-Droid repository the dev build is published to. */
+        const val FDROID_REPO = "https://fdroid.cloudless.club/repo"
     }
 }

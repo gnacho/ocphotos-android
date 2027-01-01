@@ -5,7 +5,8 @@ import kotlinx.coroutines.flow.Flow
 /**
  * A published release of the app: its tag, the page it was published on, the release notes as
  * written (Markdown) and when it was published, in epoch milliseconds (null when unknown).
- * [apk] is the installable build the release ships, when it has one.
+ * [apk] is the installable build the release ships, when it has one. [versionCode] is set by the
+ * sources that compare builds by versionCode (the F-Droid dev channel), null for GitHub releases.
  */
 data class AppRelease(
     val version: String,
@@ -13,6 +14,7 @@ data class AppRelease(
     val notes: String = "",
     val publishedAt: Long? = null,
     val apk: ReleaseApk? = null,
+    val versionCode: Long? = null,
 )
 
 /**
@@ -24,8 +26,11 @@ data class ReleaseApk(val url: String, val size: Long, val sha256: String? = nul
 /** A release newer than the installed one, with every newer release found (newest first). */
 data class AppUpdate(val latest: AppRelease, val releases: List<AppRelease> = listOf(latest))
 
-/** The APK of an update that was downloaded and checked, kept until it is installed or dropped. */
-data class DownloadedUpdate(val version: String, val size: Long)
+/**
+ * The APK of an update that was downloaded and checked, kept until it is installed or dropped.
+ * [versionCode] is read from the APK itself, when the system can read it.
+ */
+data class DownloadedUpdate(val version: String, val size: Long, val versionCode: Long? = null)
 
 /** GitHub refused the request: this network used up its unauthenticated hourly requests. */
 class GitHubRateLimitException(val retryAtMillis: Long?) : Exception("GitHub rate limit")
@@ -39,7 +44,7 @@ sealed interface UpdateDownloadProgress {
     data object Done : UpdateDownloadProgress
 }
 
-/** New releases of the app, published on GitHub. */
+/** New releases of the app, published on GitHub (or, for the dev build, the F-Droid repository). */
 interface UpdateRepository {
     /**
      * The releases newer than [installedVersion] when the newest was not skipped, else null.

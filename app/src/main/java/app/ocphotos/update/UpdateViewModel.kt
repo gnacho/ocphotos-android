@@ -43,12 +43,14 @@ sealed interface UpdateMessage {
 
 /**
  * Announces new releases and installs them. [installedVersion] is the running build's version
- * name; a build whose name is not a release version never offers an update.
+ * name; a build whose name is not a release version never offers an update. The dev build passes
+ * [installedVersionCode] as well: its builds are compared by versionCode instead (#116).
  */
 class UpdateViewModel(
     private val repository: UpdateRepository,
     private val installer: UpdateInstaller,
     private val installedVersion: String,
+    private val installedVersionCode: Long? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(UpdateUiState())
@@ -59,7 +61,12 @@ class UpdateViewModel(
     init {
         // An APK downloaded before the app was closed is still there, ready to install.
         installer.downloaded()?.let { downloaded ->
-            if (AppVersion.isUpdate(downloaded.version, installedVersion)) {
+            val newer = if (installedVersionCode != null) {
+                (downloaded.versionCode ?: 0) > installedVersionCode
+            } else {
+                AppVersion.isUpdate(downloaded.version, installedVersion)
+            }
+            if (newer) {
                 _state.update { it.copy(ready = downloaded.version) }
             } else {
                 installer.deleteDownloaded()
@@ -189,10 +196,11 @@ class UpdateViewModel(
             repository: UpdateRepository,
             installer: UpdateInstaller,
             installedVersion: String,
+            installedVersionCode: Long? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                UpdateViewModel(repository, installer, installedVersion) as T
+                UpdateViewModel(repository, installer, installedVersion, installedVersionCode) as T
         }
     }
 }
