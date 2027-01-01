@@ -2,8 +2,10 @@ package app.ocphotos.ui.viewer
 
 import app.ocphotos.data.local.AssetEntity
 
-// Photo sets the viewer can swipe through instead of the whole timeline (the photos of
-// a map place, #107). A list of assets does not fit in a navigation route, so the route
+// Photo sets the viewer can swipe through instead of the whole timeline: the list it was
+// opened from (a map place, an album, a folder, favourites, the archive, a tag, search
+// results, memories or a duplicate group, #89 #107). A list of assets does not fit in a
+// navigation route, so the route
 // carries a key into this in-memory table. After a process death the key is gone and the
 // viewer falls back to the timeline.
 object ViewerSets {
@@ -22,6 +24,10 @@ object ViewerSets {
     @Synchronized
     fun get(key: String?): List<AssetEntity>? = key?.let { sets[it] }
 }
+
+// Route of the viewer on [id]. Without a set it swipes through the timeline.
+fun viewerRoute(id: Long, set: List<AssetEntity>? = null): String =
+    if (set == null) "viewer/$id" else "viewer/$id?set=${ViewerSets.put(set)}"
 
 // The set in its own order, each photo taken from the timeline when it is there so a
 // favourite or archive toggle in the viewer shows up at once. Photos the timeline does

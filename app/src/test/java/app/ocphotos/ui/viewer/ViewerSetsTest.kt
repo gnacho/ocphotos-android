@@ -45,4 +45,13 @@ class ViewerSetsTest {
         val set = listOf(assetDto(1, 10).toEntity())
         assertEquals(set, scopedAssets(set, emptyList()))
     }
+
+    @Test
+    fun `the viewer route carries a set key only when opened from a list`() {
+        assertEquals("viewer/7", viewerRoute(7))
+        val set = listOf(assetDto(7, 70).toEntity())
+        val route = viewerRoute(7, set)
+        assertTrue(route.startsWith("viewer/7?set="))
+        assertEquals(set, ViewerSets.get(route.substringAfter("set=")))
+    }
 }

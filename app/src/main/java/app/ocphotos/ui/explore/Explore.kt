@@ -81,7 +81,7 @@ class ExploreViewModel(private val repository: PhotosRepository) : ViewModel() {
 @Composable
 fun ExploreScreen(
     viewModel: ExploreViewModel,
-    onOpen: (Long) -> Unit,
+    onOpen: (Long, List<AssetEntity>) -> Unit,
 ) {
     val results by viewModel.results.collectAsState()
     val loading by viewModel.loading.collectAsState()
@@ -109,7 +109,7 @@ fun ExploreScreen(
             loading = loading,
             error = error,
             emptyLabel = if (searched) R.string.explore_no_results else R.string.explore_prompt,
-            onOpen = onOpen,
+            onOpen = { onOpen(it, results) },
         )
     }
 }

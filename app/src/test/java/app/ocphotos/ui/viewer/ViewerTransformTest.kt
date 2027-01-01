@@ -85,4 +85,28 @@ class ViewerTransformTest {
         // A vertical drag still pans at the horizontal edge.
         assertEquals(DragOwner.IMAGE, oneFingerDragOwner(Offset(10f, 40f), atLeftEdge, viewport, viewport))
     }
+
+    // #96: double tap zooms to 2.5x on the tapped point, a second one goes back to 1x.
+    @Test
+    fun doubleTapZoomsOnTheTappedPointAndBack() {
+        val focus = Offset(600f, 450f)
+        val zoomed = ViewerTransform().toggleZoom(focus, viewport, viewport)
+        assertEquals(DOUBLE_TAP_SCALE, zoomed.scale, 0f)
+        assertEquals(focus.x, zoomed.onScreen(focus).x, 0.01f)
+        assertEquals(focus.y, zoomed.onScreen(focus).y, 0.01f)
+        assertEquals(ViewerTransform(), zoomed.toggleZoom(focus, viewport, viewport))
+    }
+
+    @Test
+    fun doubleTapNearAnEdgeDoesNotExposeEmptySpace() {
+        val zoomed = ViewerTransform().toggleZoom(Offset(0f, 0f), viewport, viewport)
+        assertEquals(zoomed, zoomed.clampedTo(viewport, viewport))
+        assertEquals(0f, zoomed.onScreen(Offset(0f, 0f)).x, 0.01f)
+    }
+
+    @Test
+    fun doubleTapOnAPinchZoomedPhotoGoesBackToOne() {
+        val pinched = ViewerTransform().zoomBy(4f, centre, viewport, viewport)
+        assertEquals(ViewerTransform(), pinched.toggleZoom(centre, viewport, viewport))
+    }
 }
