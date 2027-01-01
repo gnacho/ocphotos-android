@@ -167,8 +167,8 @@ class MapViewModel(
     }
 }
 
-// Zoom range the OSM tiles exist for.
-const val MAP_MIN_ZOOM = 3.0
+// Zoom range the OSM tiles exist for. 2 fits the whole world on a phone.
+const val MAP_MIN_ZOOM = 2.0
 const val MAP_MAX_ZOOM = 19.0
 
 // Label of a place on the map and in its panel: its name, or the coordinates while
@@ -238,7 +238,6 @@ fun MapScreen(
             // only stretches tiles, which reads as a broken pinch.
             minZoomLevel = MAP_MIN_ZOOM
             maxZoomLevel = MAP_MAX_ZOOM
-            isTilesScaledToDpi = true
             zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
         }
     }
