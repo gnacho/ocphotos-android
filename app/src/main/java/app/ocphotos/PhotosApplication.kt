@@ -1,6 +1,7 @@
 package app.ocphotos
 
 import android.app.Application
+import app.ocphotos.backup.CameraBackupScheduler
 import app.ocphotos.di.AppContainer
 import app.ocphotos.sync.SyncScheduler
 import coil3.SingletonImageLoader
@@ -37,5 +38,19 @@ class PhotosApplication : Application() {
         }
 
         SyncScheduler.schedule(this, 15)
+
+        // Keep the camera-backup work in step with its settings: enabling schedules the
+        // periodic + content-change jobs, changing Wi-Fi/charging rebuilds the
+        // constraints, disabling cancels everything (#85).
+        appScope.launch {
+            container.settingsStore.settings.collect { s ->
+                CameraBackupScheduler.apply(
+                    this@PhotosApplication,
+                    s.cameraBackupEnabled,
+                    s.cameraBackupWifiOnly,
+                    s.cameraBackupChargingOnly,
+                )
+            }
+        }
     }
 }

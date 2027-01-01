@@ -109,6 +109,17 @@
     <string name="settings_last_scan">Último escaneo: %1$s</string>
     <string name="settings_updating_library">Actualizando la biblioteca…</string>
 
+    <!-- Copia de seguridad de la cámara -->
+    <string name="settings_camera_backup">Copia de seguridad de la cámara</string>
+    <string name="settings_camera_backup_desc">Sube las fotos y vídeos nuevos de este móvil a la carpeta Camera de tu OpenCloud.</string>
+    <string name="settings_camera_backup_wifi_only">Solo por Wi-Fi</string>
+    <string name="settings_camera_backup_charging_only">Solo mientras carga</string>
+    <string name="settings_camera_backup_include_existing">Incluir fotos existentes</string>
+    <string name="settings_camera_backup_last_backup">Última copia: %1$s</string>
+    <string name="settings_camera_backup_never">Aún no se ha hecho ninguna copia</string>
+    <string name="settings_camera_backup_pending">Pendientes: %1$d</string>
+    <string name="settings_camera_backup_permission_denied">La copia de seguridad necesita acceso a tus fotos y vídeos.</string>
+
     <!-- Cerrar sesión -->
     <string name="signout_title">¿Cerrar sesión?</string>
     <string name="signout_body">Se quitan de este dispositivo la sesión y la copia local de tu biblioteca. Tus fotos siguen en el servidor.</string>

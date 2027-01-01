@@ -133,6 +133,24 @@ class SettingsViewModel(
         viewModelScope.launch { store.setSyncInterval(minutes) }
     }
 
+    // ---- Camera backup (#85) ----
+
+    fun setCameraBackupEnabled(enabled: Boolean) {
+        viewModelScope.launch { store.setCameraBackupEnabled(enabled) }
+    }
+
+    fun setCameraBackupWifiOnly(wifiOnly: Boolean) {
+        viewModelScope.launch { store.setCameraBackupWifiOnly(wifiOnly) }
+    }
+
+    fun setCameraBackupChargingOnly(chargingOnly: Boolean) {
+        viewModelScope.launch { store.setCameraBackupChargingOnly(chargingOnly) }
+    }
+
+    fun setCameraBackupIncludeExisting(includeExisting: Boolean) {
+        viewModelScope.launch { store.setCameraBackupIncludeExisting(includeExisting) }
+    }
+
     // ---- Photo folders (ocapps#187, ocphotos-android#64) ----
 
     fun loadFolders() {

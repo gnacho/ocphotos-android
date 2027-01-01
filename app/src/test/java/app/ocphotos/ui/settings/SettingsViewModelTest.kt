@@ -3,6 +3,7 @@ package app.ocphotos.ui.settings
 import app.ocphotos.data.remote.dto.PhotoSettingsDto
 import app.ocphotos.data.session.Session
 import app.ocphotos.data.settings.AppSettings
+import app.ocphotos.data.settings.CameraBackupStatus
 import app.ocphotos.data.settings.SettingsStore
 import app.ocphotos.data.settings.ThemeMode
 import app.ocphotos.testutil.FakePhotosApi
@@ -25,10 +26,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private class FakeSettingsStore : SettingsStore {
-    private val state = MutableStateFlow(AppSettings())
+    val state = MutableStateFlow(AppSettings())
     override val settings: Flow<AppSettings> = state
     override suspend fun setTheme(mode: ThemeMode) {}
     override suspend fun setSyncInterval(minutes: Int) {}
+    override suspend fun setCameraBackupEnabled(enabled: Boolean) {
+        state.value = state.value.copy(cameraBackupEnabled = enabled)
+    }
+    override suspend fun setCameraBackupWifiOnly(wifiOnly: Boolean) {
+        state.value = state.value.copy(cameraBackupWifiOnly = wifiOnly)
+    }
+    override suspend fun setCameraBackupChargingOnly(chargingOnly: Boolean) {
+        state.value = state.value.copy(cameraBackupChargingOnly = chargingOnly)
+    }
+    override suspend fun setCameraBackupIncludeExisting(includeExisting: Boolean) {
+        state.value = state.value.copy(cameraBackupIncludeExisting = includeExisting)
+    }
+    override suspend fun setCameraBackupStatus(status: CameraBackupStatus) {
+        state.value = state.value.copy(cameraBackupStatus = status)
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -296,6 +312,34 @@ class SettingsViewModelTest {
 
         vm.closeBrowse()
         assertNull(vm.folders.value.browse)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `camera backup toggles persist through the store`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi()
+        val store = FakeSettingsStore()
+        val vm = SettingsViewModel(store, buildRepository(api))
+        advanceUntilIdle()
+
+        assertFalse(store.state.value.cameraBackupEnabled)
+
+        vm.setCameraBackupEnabled(true)
+        vm.setCameraBackupWifiOnly(false)
+        vm.setCameraBackupChargingOnly(true)
+        vm.setCameraBackupIncludeExisting(true)
+        advanceUntilIdle()
+
+        val s = store.state.value
+        assertTrue(s.cameraBackupEnabled)
+        assertFalse(s.cameraBackupWifiOnly)
+        assertTrue(s.cameraBackupChargingOnly)
+        assertTrue(s.cameraBackupIncludeExisting)
+
+        vm.setCameraBackupEnabled(false)
+        advanceUntilIdle()
+        assertFalse(store.state.value.cameraBackupEnabled)
         Dispatchers.resetMain()
     }
 }

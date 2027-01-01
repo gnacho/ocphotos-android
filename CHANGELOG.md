@@ -5,6 +5,10 @@ sixteen entries after the fact, their notes are left where they were written at 
 time, on [the GitHub release of each tag](https://github.com/gnacho/ocphotos-android/releases).
 From 0.2.19 on, CI refuses a build whose version has no entry here.
 
+## Unreleased
+
+- Opt-in "Camera backup" uploads new phone photos and videos to the OpenCloud personal space over WebDAV, with Wi-Fi only, only while charging and include existing options (#85).
+
 ## 0.2.27 (2026-12-30)
 
 - The in-app updater installs through a system PackageInstaller session, so the update confirmation no longer goes through the Google Play Protect "analyse this app?" prompt on every release (#80).

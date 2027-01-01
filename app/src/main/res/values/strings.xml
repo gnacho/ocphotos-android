@@ -111,6 +111,17 @@
     <string name="settings_last_scan">Last scan: %1$s</string>
     <string name="settings_updating_library">Updating the library…</string>
 
+    <!-- Camera backup -->
+    <string name="settings_camera_backup">Camera backup</string>
+    <string name="settings_camera_backup_desc">Uploads new photos and videos from this phone to the Camera folder of your OpenCloud.</string>
+    <string name="settings_camera_backup_wifi_only">Wi-Fi only</string>
+    <string name="settings_camera_backup_charging_only">Only while charging</string>
+    <string name="settings_camera_backup_include_existing">Include existing photos</string>
+    <string name="settings_camera_backup_last_backup">Last backup: %1$s</string>
+    <string name="settings_camera_backup_never">Never backed up</string>
+    <string name="settings_camera_backup_pending">Pending: %1$d</string>
+    <string name="settings_camera_backup_permission_denied">Camera backup needs access to your photos and videos.</string>
+
     <!-- Sign out -->
     <string name="signout_title">Sign out?</string>
     <string name="signout_body">The session and the local copy of your library are removed from this device. Your photos stay on the server.</string>

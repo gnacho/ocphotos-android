@@ -494,6 +494,10 @@ class MainActivity : ComponentActivity() {
                             onBrowseInto = settingsViewModel::browseInto,
                             onBrowseUp = settingsViewModel::browseUp,
                             onCloseBrowse = settingsViewModel::closeBrowse,
+                            onCameraBackupEnabled = settingsViewModel::setCameraBackupEnabled,
+                            onCameraBackupWifiOnly = settingsViewModel::setCameraBackupWifiOnly,
+                            onCameraBackupChargingOnly = settingsViewModel::setCameraBackupChargingOnly,
+                            onCameraBackupIncludeExisting = settingsViewModel::setCameraBackupIncludeExisting,
                         )
                     }
                     composable(

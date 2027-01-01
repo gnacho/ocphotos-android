@@ -61,6 +61,7 @@ other without reinstalling.
 - Map with geotagged clusters (OpenStreetMap via osmdroid)
 - Favorites, Archive, Tags, Albums, Folders, Duplicates
 - Local cache (Room) and periodic sync (WorkManager)
+- Camera backup: upload new phone photos and videos to your OpenCloud over WebDAV
 - Light / dark theme, configurable sync interval
 - English and Spanish
 

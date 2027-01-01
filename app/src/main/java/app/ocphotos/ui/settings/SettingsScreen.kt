@@ -1,7 +1,13 @@
 package app.ocphotos.ui.settings
 
+import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,6 +42,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,14 +59,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.core.content.ContextCompat
 import app.ocphotos.BuildConfig
 import app.ocphotos.R
 import app.ocphotos.data.settings.AppSettings
+import app.ocphotos.data.settings.CameraBackupStatus
 import app.ocphotos.data.settings.ThemeMode
 import app.ocphotos.ui.components.SignOutDialog
 import app.ocphotos.ui.components.asText
 import app.ocphotos.update.UpdateUiState
 import app.ocphotos.util.TimeFormat
+import app.ocphotos.util.UiError
 
 private const val SOURCE_URL = "https://github.com/gnacho/ocphotos-android"
 
@@ -85,6 +95,10 @@ fun SettingsScreen(
     onBrowseInto: (String) -> Unit = {},
     onBrowseUp: () -> Unit = {},
     onCloseBrowse: () -> Unit = {},
+    onCameraBackupEnabled: (Boolean) -> Unit = {},
+    onCameraBackupWifiOnly: (Boolean) -> Unit = {},
+    onCameraBackupChargingOnly: (Boolean) -> Unit = {},
+    onCameraBackupIncludeExisting: (Boolean) -> Unit = {},
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
 
@@ -107,6 +121,17 @@ fun SettingsScreen(
             onUseServer = onUseServerFolders,
             onRetry = onRetryFolders,
             onBrowse = onOpenBrowse,
+        )
+
+        HorizontalDivider(Modifier.padding(vertical = 16.dp))
+
+        Text(stringResource(R.string.settings_camera_backup), style = MaterialTheme.typography.titleMedium)
+        CameraBackupSection(
+            settings = settings,
+            onEnabled = onCameraBackupEnabled,
+            onWifiOnly = onCameraBackupWifiOnly,
+            onChargingOnly = onCameraBackupChargingOnly,
+            onIncludeExisting = onCameraBackupIncludeExisting,
         )
 
         HorizontalDivider(Modifier.padding(vertical = 16.dp))
@@ -226,6 +251,146 @@ fun SettingsScreen(
         )
     }
 }
+
+/**
+ * Opt-in "Camera backup" (#85): uploads new phone photos/videos to OpenCloud. The
+ * toggle requests media read permission the first time; a denial leaves the feature
+ * off and explains why, and partial access (a user-selected subset) still enables it.
+ */
+@Composable
+private fun CameraBackupSection(
+    settings: AppSettings,
+    onEnabled: (Boolean) -> Unit,
+    onWifiOnly: (Boolean) -> Unit,
+    onChargingOnly: (Boolean) -> Unit,
+    onIncludeExisting: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    var permissionDenied by remember { mutableStateOf(false) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        if (result.values.any { it } || hasPartialMediaAccess(context)) {
+            onEnabled(true)
+        } else {
+            permissionDenied = true
+        }
+    }
+
+    Text(
+        stringResource(R.string.settings_camera_backup_desc),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+    )
+
+    SwitchRow(
+        title = stringResource(R.string.settings_camera_backup),
+        checked = settings.cameraBackupEnabled,
+        onCheckedChange = { checked ->
+            if (checked) {
+                if (hasMediaPermission(context)) onEnabled(true)
+                else permissionLauncher.launch(mediaPermissions())
+            } else {
+                permissionDenied = false
+                onEnabled(false)
+            }
+        },
+    )
+
+    if (settings.cameraBackupEnabled) {
+        SwitchRow(
+            title = stringResource(R.string.settings_camera_backup_wifi_only),
+            checked = settings.cameraBackupWifiOnly,
+            onCheckedChange = onWifiOnly,
+        )
+        SwitchRow(
+            title = stringResource(R.string.settings_camera_backup_charging_only),
+            checked = settings.cameraBackupChargingOnly,
+            onCheckedChange = onChargingOnly,
+        )
+        SwitchRow(
+            title = stringResource(R.string.settings_camera_backup_include_existing),
+            checked = settings.cameraBackupIncludeExisting,
+            onCheckedChange = onIncludeExisting,
+        )
+    }
+
+    if (permissionDenied) {
+        Text(
+            stringResource(R.string.settings_camera_backup_permission_denied),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+
+    BackupStatusLine(settings.cameraBackupStatus)
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun BackupStatusLine(status: CameraBackupStatus) {
+    val lastBackup = status.lastRunAt
+        ?.let { stringResource(R.string.settings_camera_backup_last_backup, TimeFormat.formatDateTime(it / 1000)) }
+        ?: stringResource(R.string.settings_camera_backup_never)
+    Column(Modifier.padding(top = 4.dp)) {
+        Text(
+            lastBackup,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (status.pendingCount > 0) {
+            Text(
+                stringResource(R.string.settings_camera_backup_pending, status.pendingCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (status.errorRes != 0) {
+            Text(
+                UiError(status.errorRes, status.errorArg).asText(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+/** Permissions to read MediaStore: READ_MEDIA_* on Android 13+, READ_EXTERNAL_STORAGE below. */
+private fun mediaPermissions(): Array<String> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+    } else {
+        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+private fun hasMediaPermission(context: Context): Boolean =
+    mediaPermissions().any {
+        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+    } || hasPartialMediaAccess(context)
+
+/** Android 14+ "Select photos": the user granted a subset, not the whole library. */
+private fun hasPartialMediaAccess(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+        ) == PackageManager.PERMISSION_GRANTED
 
 /**
  * Which folders the scan looks into and which subfolders it skips (#64). The backend
