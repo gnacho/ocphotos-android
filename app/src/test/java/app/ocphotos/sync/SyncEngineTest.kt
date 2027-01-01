@@ -5,6 +5,7 @@ import app.ocphotos.testutil.FakeAlbumDao
 import app.ocphotos.testutil.FakeAssetDao
 import app.ocphotos.testutil.FakePhotosApi
 import app.ocphotos.testutil.assetDto
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -73,5 +74,19 @@ class SyncEngineTest {
         assertEquals(setOf(1L, 2L), dao.items.keys)
         assertEquals(listOf(500, 500, 200), dao.deleteByIdsCalls.map { it.size })
         assertEquals(1200, dao.deleteByIdsCalls.flatten().toSet().size)
+    }
+
+    @Test
+    fun `archived assets are mirrored too`() = runTest {
+        val api = FakePhotosApi()
+        api.all.addAll(listOf(assetDto(1, 100), assetDto(2, 90, archived = true), assetDto(3, 80, archived = true)))
+        val dao = FakeAssetDao()
+        dao.items[2] = assetDto(2, 90, archived = true).toEntity()
+        dao.items[9] = assetDto(9, 5, archived = true).toEntity()
+
+        engine(api, dao).fullSync(limit = 1)
+
+        assertEquals(setOf(1L, 2L, 3L), dao.items.keys)
+        assertEquals(listOf(2L, 3L), dao.archived().first().map { it.id })
     }
 }
