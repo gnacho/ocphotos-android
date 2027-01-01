@@ -67,4 +67,16 @@ class PlaceClustersTest {
         assertEquals("3k", clusterLabel(3000))
         assertEquals("11k", clusterLabel(11181))
     }
+
+    @Test
+    fun groupingIsStableForTheSameZoom() {
+        // Same places in any order, same zoom: same groups. The overlay passes them
+        // presorted and relies on this to regroup without bubbles swapping places.
+        for (zoom in listOf(2.0, 3.5, 7.25, 12.0)) {
+            val a = clusterPlaces(all, zoom, 40.0)
+            val b = clusterPlaces(all.reversed().sortedByDescending { it.count }, zoom, 40.0)
+            assertEquals("zoom $zoom", a, b)
+            assertEquals("zoom $zoom", a, clusterPlaces(all, zoom, 40.0))
+        }
+    }
 }

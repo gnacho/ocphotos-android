@@ -231,6 +231,7 @@ fun MapScreen(
         mapView.invalidate()
         onDispose {
             mapView.overlays.remove(overlay)
+            overlay.onDetach(mapView)
             if (overlayHolder[0] === overlay) overlayHolder[0] = null
             mapView.invalidate()
         }

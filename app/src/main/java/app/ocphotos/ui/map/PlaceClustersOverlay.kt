@@ -3,6 +3,7 @@ package app.ocphotos.ui.map
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Point
+import android.os.SystemClock
 import android.view.MotionEvent
 import app.ocphotos.data.remote.dto.PlaceDto
 import org.osmdroid.util.BoundingBox
@@ -44,16 +45,41 @@ class PlaceClustersOverlay(
 
     // Bubbles closer than this merge: about a bubble and a half of a mid-size group.
     private val mergePx = 40.0 * density
-    private var cachedZoom = Double.NaN
+    private val sortedPlaces = places.sortedByDescending { it.count }
+    private val gate = ClusterZoomGate(SETTLE_MS)
     private var clusters: List<PlaceCluster> = emptyList()
     private val screen = Point()
+    private var host: MapView? = null
+    private var regroupPosted = false
 
-    private fun clustersAt(zoom: Double): List<PlaceCluster> {
-        if (zoom != cachedZoom) {
-            clusters = clusterPlaces(places, zoom, mergePx)
-            cachedZoom = zoom
+    // Regroups once the zoom has stood still. Until then draw() keeps painting the
+    // groups of the previous zoom, which follow the map as it scales.
+    private val regroup = Runnable {
+        regroupPosted = false
+        val map = host ?: return@Runnable
+        val now = SystemClock.uptimeMillis()
+        val zoom = gate.settled(now)
+        if (zoom != null) {
+            clusters = clusterPlaces(sortedPlaces, zoom, mergePx)
+            map.invalidate()
+        } else if (gate.isPending()) {
+            postRegroup(map, gate.delayLeft(now))
         }
-        return clusters
+    }
+
+    private fun postRegroup(mapView: MapView, delayMs: Long) {
+        if (regroupPosted) return
+        regroupPosted = true
+        mapView.postDelayed(regroup, delayMs)
+    }
+
+    private fun updateClusters(mapView: MapView) {
+        host = mapView
+        when (val decision = gate.onZoom(mapView.zoomLevelDouble, SystemClock.uptimeMillis())) {
+            is ClusterZoomGate.Decision.Now -> clusters = clusterPlaces(sortedPlaces, decision.zoom, mergePx)
+            is ClusterZoomGate.Decision.Later -> postRegroup(mapView, decision.delayMs)
+            ClusterZoomGate.Decision.Keep -> Unit
+        }
     }
 
     // Radius grows with the log of the count: 1 photo = 9 dp, 10k photos = ~23 dp.
@@ -65,7 +91,8 @@ class PlaceClustersOverlay(
         val projection = mapView.projection
         val sel = selected
         val textOffset = (text.descent() + text.ascent()) / 2
-        for (cluster in clustersAt(mapView.zoomLevelDouble)) {
+        updateClusters(mapView)
+        for (cluster in clusters) {
             projection.toPixels(GeoPoint(cluster.lat, cluster.lon), screen)
             val r = radius(cluster.count)
             val isSelected = sel != null && cluster.places.any { it.lat == sel.lat && it.lon == sel.lon }
@@ -79,7 +106,8 @@ class PlaceClustersOverlay(
         val projection = mapView.projection
         var best: PlaceCluster? = null
         var bestDist = Double.MAX_VALUE
-        for (cluster in clustersAt(mapView.zoomLevelDouble)) {
+        // Hit-test what is on screen, even while a regroup is pending.
+        for (cluster in clusters) {
             projection.toPixels(GeoPoint(cluster.lat, cluster.lon), screen)
             val d = hypot((screen.x - e.x).toDouble(), (screen.y - e.y).toDouble())
             // A little slack around the bubble: fingers are wider than 9 dp.
@@ -100,5 +128,17 @@ class PlaceClustersOverlay(
             }
         }
         return true
+    }
+
+    override fun onDetach(mapView: MapView) {
+        mapView.removeCallbacks(regroup)
+        regroupPosted = false
+        host = null
+        super.onDetach(mapView)
+    }
+
+    private companion object {
+        // Long enough to span the gaps between pinch frames, short enough to feel instant.
+        const val SETTLE_MS = 200L
     }
 }
