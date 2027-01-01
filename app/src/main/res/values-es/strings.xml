@@ -241,6 +241,14 @@
     <string name="update_check_failed">No se pudo comprobar si hay actualizaciones</string>
     <string name="update_rate_limited">GitHub no acepta comprobaciones ahora mismo; inténtalo más tarde</string>
     <string name="update_download_failed">La descarga falló</string>
+    <string name="update_installing">Instalando…</string>
+    <string name="update_install_conflict">Android rechazó la actualización: la app instalada está firmada con otra clave (por ejemplo, una build de depuración o de otra tienda). Desinstálala primero e instala esta versión, o sigue actualizando desde el origen del que la instalaste.</string>
+    <string name="update_install_invalid">Android dice que el APK descargado no es válido. Descárgalo de nuevo.</string>
+    <string name="update_install_storage">No hay espacio libre suficiente para instalar la actualización.</string>
+    <string name="update_install_blocked">El sistema o una política del dispositivo ha bloqueado la instalación.</string>
+    <string name="update_install_aborted">Se canceló la instalación. Pulsa Instalar para volver a intentarlo.</string>
+    <string name="update_install_failed">La instalación falló.</string>
+    <string name="update_install_detail">Android dice: %1$s</string>
     <string name="update_permission_title">Permitir instalaciones</string>
     <string name="update_permission_message">Android necesita tu permiso para que esta app instale la actualización. Concédelo en el ajuste del sistema que se abrirá a continuación.</string>
     <string name="update_permission_open">Abrir ajuste</string>

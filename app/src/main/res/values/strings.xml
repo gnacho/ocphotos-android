@@ -243,6 +243,14 @@
     <string name="update_check_failed">Could not check for updates</string>
     <string name="update_rate_limited">GitHub is not accepting checks right now; try again later</string>
     <string name="update_download_failed">The download failed</string>
+    <string name="update_installing">Installing…</string>
+    <string name="update_install_conflict">Android refused the update: the installed app is signed with a different key (for example a debug build or another store). Uninstall it first and install this version, or keep updating from the source you installed it from.</string>
+    <string name="update_install_invalid">Android says the downloaded APK is not valid. Download it again.</string>
+    <string name="update_install_storage">There is not enough free storage to install the update.</string>
+    <string name="update_install_blocked">The install was blocked by the system or a device policy.</string>
+    <string name="update_install_aborted">The install was cancelled. Tap Install to try again.</string>
+    <string name="update_install_failed">The install failed.</string>
+    <string name="update_install_detail">Android says: %1$s</string>
     <string name="update_permission_title">Allow installs</string>
     <string name="update_permission_message">Android needs your permission for this app to install the update. Allow it in the system setting that opens next.</string>
     <string name="update_permission_open">Open setting</string>

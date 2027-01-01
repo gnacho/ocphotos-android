@@ -23,6 +23,10 @@ data class UpdateUiState(
     val ready: String? = null,
     /** The system has not been allowed to let this app install apps. */
     val needsInstallPermission: Boolean = false,
+    /** The APK was handed to the system installer and its answer has not arrived yet. */
+    val installing: Boolean = false,
+    /** The last install the system refused or the user cancelled (#118). */
+    val installFailure: UpdateInstallFailure? = null,
     val message: UpdateMessage? = null,
     /** The update channel the user chose; null until it has been read. */
     val channel: UpdateChannel? = null,
@@ -70,6 +74,12 @@ class UpdateViewModel(
             } else {
                 installer.deleteDownloaded()
             }
+        }
+    }
+
+    init {
+        viewModelScope.launch {
+            installer.installFailures.collect(::installFailed)
         }
     }
 
@@ -146,6 +156,7 @@ class UpdateViewModel(
             it.copy(
                 download = UpdateDownloadProgress.Progress(0, release.apk.size),
                 message = null,
+                installFailure = null,
             )
         }
         downloadJob = viewModelScope.launch {
@@ -180,7 +191,29 @@ class UpdateViewModel(
             _state.update { it.copy(needsInstallPermission = true) }
             return
         }
-        installer.install(version)
+        _state.update { it.copy(installing = true, installFailure = null) }
+        try {
+            installer.install(version)
+        } catch (e: Exception) {
+            installFailed(UpdateInstallFailure(InstallFailureKind.OTHER, e.message))
+        }
+    }
+
+    /**
+     * Shows [failure] in the announcement, which comes back if it had been put away, and offers
+     * Install again. An APK the system finds invalid is dropped so it is downloaded again.
+     */
+    private fun installFailed(failure: UpdateInstallFailure) {
+        val invalid = failure.kind == InstallFailureKind.INVALID
+        if (invalid) installer.deleteDownloaded()
+        _state.update {
+            it.copy(
+                installing = false,
+                installFailure = failure,
+                announced = false,
+                ready = if (invalid) null else it.ready,
+            )
+        }
     }
 
     /** Sends the user to the system setting that allows this app to install apps. */
@@ -195,12 +228,13 @@ class UpdateViewModel(
 
     /** Puts the announcement away for this start, keeping the row in the settings. */
     fun dismissAnnouncement() {
-        _state.update { it.copy(announced = true) }
+        _state.update { it.copy(announced = true, installFailure = null) }
     }
 
     /** Shows the announcement again, for the row in the settings. */
     fun showAnnouncement() {
-        _state.update { it.copy(announced = false) }
+        // A prompt the system never answered must not leave Install disabled for good.
+        _state.update { it.copy(announced = false, installing = false) }
     }
 
     /** Never announces this release (or an older one) again. */

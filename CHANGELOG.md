@@ -7,6 +7,8 @@ From 0.2.19 on, CI refuses a build whose version has no entry here.
 
 ## Unreleased
 
+- A failed in-app update install is no longer silent: the update dialog says why Android refused it (for example, an installed build signed with another key, which has to be uninstalled first), with the system's message as detail; a cancelled confirmation is shown as such, and Install can be tapped again (#118).
+
 ## 0.2.28 (2027-01-01)
 
 - Test builds are a channel of the same app: Settings > "Update channel" switches the in-app updater between Stable (GitHub releases) and Dev (every build in the F-Droid repository, test builds included); going back to Stable waits for the next stable release instead of downgrading. The versionCode is now computed from the version name (0.2.28 = 2028999, 0.2.28-dev.3 = 2028003), so a stable release replaces its test builds; `scripts/publish-dev.sh` publishes a test build (#116).

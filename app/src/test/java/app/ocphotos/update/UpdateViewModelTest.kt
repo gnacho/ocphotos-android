@@ -3,6 +3,7 @@ package app.ocphotos.update
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -51,6 +52,10 @@ private class FakeInstaller(
     var installed: String? = null
     var settingsOpened = false
     var deleted = false
+    var failInstall: Exception? = null
+    val failures = MutableSharedFlow<UpdateInstallFailure>(extraBufferCapacity = 8)
+
+    override val installFailures: Flow<UpdateInstallFailure> = failures
 
     override fun canInstall(): Boolean = allowed
     override fun openInstallSettings() {
@@ -65,6 +70,7 @@ private class FakeInstaller(
     }
 
     override fun install(version: String) {
+        failInstall?.let { throw it }
         installed = version
     }
 
@@ -345,6 +351,98 @@ class UpdateViewModelTest {
             vm.setChannel(UpdateChannel.STABLE)
             advanceUntilIdle()
             assertEquals(0, repository.checks)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private suspend fun kotlinx.coroutines.test.TestScope.readyToInstall(
+        installer: FakeInstaller,
+    ): UpdateViewModel {
+        val vm = viewModel(installer = installer)
+        vm.checkOnStart()
+        advanceUntilIdle()
+        vm.download()
+        advanceUntilIdle()
+        vm.install()
+        advanceUntilIdle()
+        return vm
+    }
+
+    @Test
+    fun `an install the system rejects is shown and install is offered again`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val installer = FakeInstaller()
+            val vm = readyToInstall(installer)
+            assertTrue(vm.state.value.installing)
+            vm.dismissAnnouncement()
+            installer.failures.emit(
+                UpdateInstallFailure(InstallFailureKind.CONFLICT, "INSTALL_FAILED_UPDATE_INCOMPATIBLE"),
+            )
+            advanceUntilIdle()
+            val state = vm.state.value
+            assertEquals(
+                UpdateInstallFailure(InstallFailureKind.CONFLICT, "INSTALL_FAILED_UPDATE_INCOMPATIBLE"),
+                state.installFailure,
+            )
+            assertFalse(state.installing)
+            assertFalse(state.announced)
+            assertEquals("v0.2.28", state.ready)
+            // Trying again clears the failure.
+            vm.install()
+            assertNull(vm.state.value.installFailure)
+            assertTrue(vm.state.value.installing)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `a cancelled install is kept neutral and can be retried`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val installer = FakeInstaller()
+            val vm = readyToInstall(installer)
+            installer.failures.emit(UpdateInstallFailure(InstallFailureKind.ABORTED))
+            advanceUntilIdle()
+            assertEquals(InstallFailureKind.ABORTED, vm.state.value.installFailure?.kind)
+            assertFalse(vm.state.value.installing)
+            assertEquals("v0.2.28", vm.state.value.ready)
+            assertNull(vm.state.value.message)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `an APK the system finds invalid is dropped so it can be downloaded again`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val installer = FakeInstaller()
+            val vm = readyToInstall(installer)
+            installer.failures.emit(UpdateInstallFailure(InstallFailureKind.INVALID))
+            advanceUntilIdle()
+            assertEquals(InstallFailureKind.INVALID, vm.state.value.installFailure?.kind)
+            assertNull(vm.state.value.ready)
+            assertTrue(installer.deleted)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `an install that cannot start is shown instead of crashing`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val installer = FakeInstaller()
+            installer.failInstall = IOException("No space left on device")
+            val vm = readyToInstall(installer)
+            assertEquals(
+                UpdateInstallFailure(InstallFailureKind.OTHER, "No space left on device"),
+                vm.state.value.installFailure,
+            )
+            assertFalse(vm.state.value.installing)
         } finally {
             Dispatchers.resetMain()
         }
