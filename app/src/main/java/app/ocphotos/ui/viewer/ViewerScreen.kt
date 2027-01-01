@@ -82,16 +82,14 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import app.ocphotos.data.download.MediaStoreSaver
 import app.ocphotos.data.local.AlbumEntity
 import app.ocphotos.data.local.AssetEntity
 import app.ocphotos.ui.components.LocalRepository
 import app.ocphotos.util.ByteFormat
 import app.ocphotos.util.TimeFormat
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 import androidx.compose.ui.res.stringResource
 import app.ocphotos.R
 import app.ocphotos.ui.components.asText
@@ -264,16 +262,16 @@ fun ViewerScreen(
                         Icon(Icons.Filled.PhotoAlbum, contentDescription = stringResource(R.string.viewer_add_to_album), tint = Color.White)
                     }
                     IconButton(onClick = {
+                        val asset = currentAsset
                         scope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val dir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES)
-                                        ?: context.cacheDir
-                                    repo.downloadOriginal(currentAsset.id, File(dir, currentAsset.filename))
+                            // Into Pictures/ocphotos through MediaStore, so the gallery sees it (#95).
+                            val result = runCatching {
+                                MediaStoreSaver(context.contentResolver).save(asset.filename, asset.mediaType) {
+                                    repo.downloadOriginal(asset.id, it)
                                 }
                             }
                             result.fold(
-                                onSuccess = { savedPath = it.parent.toString() },
+                                onSuccess = { savedPath = it.location },
                                 onFailure = { downloadError = app.ocphotos.util.friendlyError(it) },
                             )
                         }

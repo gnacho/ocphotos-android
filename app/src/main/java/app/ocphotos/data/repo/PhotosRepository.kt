@@ -35,8 +35,8 @@ import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import retrofit2.HttpException
-import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 
 class PhotosRepository(
     private val sessionStore: SessionStore,
@@ -267,16 +267,13 @@ class PhotosRepository(
     }
 
     // Downloads the original file (authenticated) to `dest`. Returns it or throws.
-    suspend fun downloadOriginal(id: Long, dest: File): File {
+    suspend fun downloadOriginal(id: Long, out: OutputStream) {
         val url = originalUrl(id)
         if (url.isBlank()) throw IOException("not logged in")
         val request = Request.Builder().url(url).build()
         httpClient.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-            resp.body?.byteStream()?.use { input ->
-                dest.outputStream().use { input.copyTo(it) }
-            } ?: throw IOException("empty body")
+            resp.body?.byteStream()?.use { input -> input.copyTo(out) } ?: throw IOException("empty body")
         }
-        return dest
     }
 }

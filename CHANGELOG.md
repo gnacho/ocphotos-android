@@ -7,6 +7,7 @@ From 0.2.19 on, CI refuses a build whose version has no entry here.
 
 ## Unreleased
 
+- The viewer's download button saves the original to `Pictures/ocphotos` through MediaStore, so it shows up in the phone's gallery and file apps and survives uninstalling the app; a second download of the same name gets a new name instead of overwriting the first, and a failed download says so (#95).
 - In the viewer, a double tap zooms a photo to 2.5x on the tapped point and another double tap goes back, and a single tap hides or shows the bars and the system bars; the tap that stops a swipe is ignored (#96).
 - Viewer actions that fail (favourite, archive, tags, add to album, video playback) show a message, and a favourite, archive or tag change that did not reach the server is undone instead of staying on screen (#90).
 - The viewer swipes through the list it was opened from (album, folder, favourites, archive, tag, search, memories, duplicates), archived photos open instead of "Photo not found", archiving the open photo moves to its neighbour, and the button reads "Unarchive" on an archived photo (#89).
