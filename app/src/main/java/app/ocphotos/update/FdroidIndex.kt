@@ -11,8 +11,8 @@ import java.io.IOException
 
 /**
  * The builds of one package in an F-Droid repository, read from its `index-v2.json` (#116). The
- * dev channel publishes every test build there, and the builds are told apart by versionCode:
- * their version names (`0.2.27+dev.3.abc1234`) do not sort.
+ * dev channel reads every build of the app there: the stable releases (`0.2.28`) and the dev
+ * builds (`0.2.28-dev.3`), ordered by the versionCode the index publishes.
  */
 object FdroidIndex {
 

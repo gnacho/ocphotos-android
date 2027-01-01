@@ -9,9 +9,9 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 /**
- * The updates of the dev build (#116), published to the project's F-Droid repository. A build is
- * newer when its versionCode is higher than [installedVersionCode]; the version names passed in
- * by the callers are ignored, since the dev names (`0.2.27+dev.3.abc1234`) do not sort.
+ * The updates of the dev channel (#116): every build of the app in the project's F-Droid
+ * repository, stable releases and dev builds alike. A build is newer when its versionCode is
+ * higher than the installed one; both follow [AppVersion.code].
  *
  * Like [GitHubUpdateRepository] it asks at most once every [CHECK_INTERVAL_MS], keeps what it
  * found in [store] and remembers the skipped build (as its versionCode).
@@ -19,13 +19,12 @@ import kotlinx.serialization.json.Json
 class FdroidUpdateRepository(
     private val fetchReleases: suspend () -> List<AppRelease>,
     private val store: UpdateStore,
-    private val installedVersionCode: Long,
     private val now: () -> Long = { System.currentTimeMillis() },
 ) : UpdateRepository {
 
     private val mutex = Mutex()
 
-    override suspend fun availableUpdate(installedVersion: String): AppUpdate? = mutex.withLock {
+    override suspend fun availableUpdate(installedVersionCode: Long): AppUpdate? = mutex.withLock {
         val state = store.read()
         val known = if (checkDue(state)) check(state) else stored(state)
         val newer = newer(known, installedVersionCode)
@@ -36,7 +35,7 @@ class FdroidUpdateRepository(
         AppUpdate(latest, newer)
     }
 
-    override suspend fun checkNow(installedVersion: String): Result<AppUpdate?> = mutex.withLock {
+    override suspend fun checkNow(installedVersionCode: Long): Result<AppUpdate?> = mutex.withLock {
         val state = store.read()
         val releases = try {
             fetchReleases()

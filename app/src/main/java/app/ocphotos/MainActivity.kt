@@ -195,8 +195,8 @@ class MainActivity : ComponentActivity() {
         UpdateViewModel.factory(
             container.updateRepository,
             container.updateInstaller,
-            BuildConfig.VERSION_NAME,
-            BuildConfig.VERSION_CODE.toLong().takeIf { container.updatesByVersionCode },
+            BuildConfig.VERSION_CODE.toLong(),
+            container.updateChannels,
         )
     }
 
@@ -541,6 +541,7 @@ class MainActivity : ComponentActivity() {
                             updateState = updateState,
                             onCheckUpdates = updateViewModel::checkNow,
                             onShowUpdate = updateViewModel::showAnnouncement,
+                            onUpdateChannel = updateViewModel::setChannel,
                             folders = folders,
                             onAddRoot = settingsViewModel::addRoot,
                             onRemoveRoot = settingsViewModel::removeRoot,

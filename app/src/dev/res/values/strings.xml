@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name" translatable="false">ocphotos dev</string>
-    <string name="update_check_failed">Could not reach the F-Droid repository</string>
-</resources>

@@ -7,7 +7,7 @@ From 0.2.19 on, CI refuses a build whose version has no entry here.
 
 ## Unreleased
 
-- A separate dev build, `app.ocphotos.dev` ("ocphotos dev"), installs next to the stable app, is signed with its own key and updates itself from the F-Droid repository by versionCode; `scripts/publish-dev.sh` builds and publishes it (#116).
+- Test builds are a channel of the same app: Settings > "Update channel" switches the in-app updater between Stable (GitHub releases) and Dev (every build in the F-Droid repository, test builds included); going back to Stable waits for the next stable release instead of downgrading. The versionCode is now computed from the version name (0.2.28 = 2028999, 0.2.28-dev.3 = 2028003), so a stable release replaces its test builds; `scripts/publish-dev.sh` publishes a test build (#116).
 - Debug builds show their git build in the version (for example `0.2.27+dev.18.693cf30`), so a test APK can be told apart from the release (#114).
 - The timeline no longer groups the whole library by day on the main thread while drawing: grouping runs in the background, in linear time, and is skipped when the library has not changed, so a favourite toggle or a sync on a large library (tens of thousands of photos) no longer stalls scrolling (#94).
 - The viewer's download button saves the original to `Pictures/ocphotos` through MediaStore, so it shows up in the phone's gallery and file apps and survives uninstalling the app; a second download of the same name gets a new name instead of overwriting the first, and a failed download says so (#95).

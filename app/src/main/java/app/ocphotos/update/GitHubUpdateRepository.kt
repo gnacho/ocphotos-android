@@ -39,18 +39,15 @@ class GitHubUpdateRepository(
 
     private val mutex = Mutex()
 
-    override suspend fun availableUpdate(installedVersion: String): AppUpdate? = mutex.withLock {
-        // A build without a release version (a local or CI build) never looks for updates.
-        if (AppVersion.parse(installedVersion) == null) return null
+    override suspend fun availableUpdate(installedVersionCode: Long): AppUpdate? = mutex.withLock {
         val state = store.read()
         val known = if (checkDue(state) && !rateLimited(state)) check(state) else stored(state)
-        val newer = newer(known, installedVersion)
+        val newer = newer(known, installedVersionCode)
         val latest = newer.firstOrNull()?.takeUnless { isSkipped(state, it) } ?: return null
         AppUpdate(latest, newer)
     }
 
-    override suspend fun checkNow(installedVersion: String): Result<AppUpdate?> = mutex.withLock {
-        if (AppVersion.parse(installedVersion) == null) return Result.success(null)
+    override suspend fun checkNow(installedVersionCode: Long): Result<AppUpdate?> = mutex.withLock {
         val state = store.read()
         // Asked again before GitHub accepts requests: its limit still stands.
         if (rateLimited(state)) return Result.failure(GitHubRateLimitException(state.retryAt))
@@ -64,7 +61,7 @@ class GitHubUpdateRepository(
         }
         save(state, releases)
         // A skipped version is offered again here: the user asked for the check.
-        val newer = newer(releases, installedVersion)
+        val newer = newer(releases, installedVersionCode)
         Result.success(newer.firstOrNull()?.let { AppUpdate(it, newer) })
     }
 
@@ -95,10 +92,11 @@ class GitHubUpdateRepository(
         )
     }
 
-    private fun newer(releases: List<AppRelease>, installedVersion: String): List<AppRelease> =
+    /** The stable releases above [installedVersionCode] ([AppVersion.code]), newest first. */
+    private fun newer(releases: List<AppRelease>, installedVersionCode: Long): List<AppRelease> =
         releases
-            .filter { AppVersion.isUpdate(it.version, installedVersion) }
-            .sortedByDescending { AppVersion.parse(it.version) }
+            .filter { AppVersion.isUpdate(it.version, installedVersionCode) }
+            .sortedByDescending { it.code }
 
     private fun checkDue(state: UpdateState): Boolean {
         if (state.checkedAt == 0L) return true
@@ -125,8 +123,8 @@ class GitHubUpdateRepository(
     }
 
     private fun isSkipped(state: UpdateState, release: AppRelease): Boolean {
-        val skipped = state.skipped?.let { AppVersion.parse(it) } ?: return false
-        return AppVersion.parse(release.version)?.let { it <= skipped } ?: false
+        val skipped = state.skipped?.let { AppVersion.code(it) } ?: return false
+        return release.code?.let { it <= skipped } ?: false
     }
 
     private fun stored(state: UpdateState): List<AppRelease> {

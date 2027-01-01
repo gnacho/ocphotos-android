@@ -76,18 +76,26 @@ other without reinstalling.
 
 ## Dev channel
 
-Test builds ship as a separate app, `app.ocphotos.dev` ("ocphotos dev", orange
-icon), that installs next to the stable one. It is a release build (R8
-included) signed with its own key, its versionCode is the commit time of HEAD
-in minutes since 2026-01-01, and its in-app updater reads the F-Droid
-repository above instead of GitHub Releases, offering the build with the
-highest versionCode.
+Test builds are a channel of the same app, not a separate one: same package
+(`app.ocphotos`), same release key, so they install over the stable app and
+back. In Settings, "Update channel" picks where the in-app updater looks:
 
-- `./gradlew :app:assembleDev` (signed when
-  `~/.android-keys/ocphotos-dev.properties` or `$OCPHOTOS_DEV_KEYSTORE_PROPS`
-  exists, unsigned otherwise)
-- `scripts/publish-dev.sh [--no-deploy]` builds it from a clean tree, checks
-  the signer and publishes it to the F-Droid repository
+- **Stable** (the default): GitHub releases, as before.
+- **Dev**: every build of `app.ocphotos` in the F-Droid repository above,
+  stable releases and test builds alike. Test builds may break. Going back to
+  Stable never downgrades: the app waits for the next stable release.
+
+Builds are compared by versionCode, which is computed from the version name
+for every build type: `((X*100 + Y)*1000 + Z)*1000 + n`, with n = 999 for the
+stable `X.Y.Z` and n = 1..998 for its test builds `X.Y.Z-dev.n`. So 0.2.28 is
+2028999, 0.2.28-dev.3 is 2028003, and a stable release replaces every test
+build of its version. F-Droid lists the `-dev` builds in its Beta channel.
+
+- `./gradlew :app:assembleDev -PdevBuild=N` builds `<next patch>-dev.N` (after
+  versionName 0.2.27: 0.2.28-dev.N), a release build with R8, signed with the
+  release key when `keystore.properties` exists
+- `scripts/publish-dev.sh [--no-deploy]` picks N from the F-Droid repository,
+  builds from a clean tree, checks the signer and publishes it
 
 ## Usage
 

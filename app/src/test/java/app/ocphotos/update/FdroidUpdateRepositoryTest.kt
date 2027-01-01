@@ -14,39 +14,46 @@ private class MemoryUpdateStore(var state: UpdateState = UpdateState()) : Update
     }
 }
 
-private fun build(code: Long, name: String) = AppRelease(
+private fun build(name: String, code: Long = AppVersion.code(name)!!) = AppRelease(
     version = name,
-    url = "https://fdroid.cloudless.club/repo/app.ocphotos.dev_$code.apk",
-    apk = ReleaseApk("https://fdroid.cloudless.club/repo/app.ocphotos.dev_$code.apk", 10, "a".repeat(64)),
+    url = "https://fdroid.cloudless.club/repo/app.ocphotos_$code.apk",
+    apk = ReleaseApk("https://fdroid.cloudless.club/repo/app.ocphotos_$code.apk", 10, "a".repeat(64)),
     versionCode = code,
 )
 
 class FdroidUpdateRepositoryTest {
 
-    // Version names that do not sort: only the versionCode says which build is newer.
-    private val newest = build(524100, "0.2.27+dev.1.aaaaaaa")
-    private val middle = build(524000, "0.2.27+dev.9.bbbbbbb")
-    private val oldest = build(523000, "0.2.26+dev.20.ccccccc")
+    // The dev channel sees stable releases and dev builds alike.
+    private val newest = build("0.2.28-dev.2") // 2028002
+    private val middle = build("0.2.28-dev.1") // 2028001
+    private val oldest = build("0.2.27") // 2027999
 
     @Test
     fun `offers the build with the highest versionCode above the installed one`() = runTest {
-        val repo = FdroidUpdateRepository({ listOf(middle, newest, oldest) }, MemoryUpdateStore(), 523500) { 1000 }
-        val update = repo.availableUpdate("0.2.27+dev.50.zzzzzzz")
-        assertEquals(524100L, update?.latest?.versionCode)
-        assertEquals(listOf(524100L, 524000L), update?.releases?.map { it.versionCode })
+        val repo = FdroidUpdateRepository({ listOf(middle, newest, oldest) }, MemoryUpdateStore()) { 1000 }
+        val update = repo.availableUpdate(2027999)
+        assertEquals(2028002L, update?.latest?.versionCode)
+        assertEquals(listOf(2028002L, 2028001L), update?.releases?.map { it.versionCode })
+    }
+
+    @Test
+    fun `offers the stable release over the dev builds of its version`() = runTest {
+        val stable = build("0.2.28")
+        val repo = FdroidUpdateRepository({ listOf(newest, stable, middle) }, MemoryUpdateStore()) { 1000 }
+        assertEquals("0.2.28", repo.checkNow(AppVersion.code("0.2.28-dev.2")!!).getOrThrow()?.latest?.version)
     }
 
     @Test
     fun `offers nothing when the installed versionCode is the same`() = runTest {
-        val repo = FdroidUpdateRepository({ listOf(newest, middle) }, MemoryUpdateStore(), 524100) { 1000 }
-        assertNull(repo.availableUpdate("x"))
+        val repo = FdroidUpdateRepository({ listOf(newest, middle) }, MemoryUpdateStore()) { 1000 }
+        assertNull(repo.availableUpdate(2028002))
     }
 
     @Test
-    fun `offers nothing when the installed versionCode is higher`() = runTest {
-        val repo = FdroidUpdateRepository({ listOf(newest) }, MemoryUpdateStore(), 600000) { 1000 }
-        assertNull(repo.availableUpdate("x"))
-        assertNull(repo.checkNow("x").getOrThrow())
+    fun `offers nothing when the installed versionCode is higher, such as the stable release`() = runTest {
+        val repo = FdroidUpdateRepository({ listOf(newest) }, MemoryUpdateStore()) { 1000 }
+        assertNull(repo.availableUpdate(2028999))
+        assertNull(repo.checkNow(2028999).getOrThrow())
     }
 
     @Test
@@ -54,12 +61,12 @@ class FdroidUpdateRepositoryTest {
         var calls = 0
         var time = 1000L
         val store = MemoryUpdateStore()
-        val repo = FdroidUpdateRepository({ calls++; listOf(newest) }, store, 1) { time }
-        repo.availableUpdate("x")
+        val repo = FdroidUpdateRepository({ calls++; listOf(newest) }, store) { time }
+        repo.availableUpdate(1)
         time += 60_000
-        val update = repo.availableUpdate("x")
+        val update = repo.availableUpdate(1)
         assertEquals(1, calls)
-        assertEquals(524100L, update?.latest?.versionCode)
+        assertEquals(2028002L, update?.latest?.versionCode)
         assertEquals(newest.apk, update?.latest?.apk)
     }
 
@@ -67,24 +74,24 @@ class FdroidUpdateRepositoryTest {
     fun `a skipped build is hidden until a newer one appears, but checkNow offers it`() = runTest {
         var builds = listOf(middle)
         var time = 1000L
-        val repo = FdroidUpdateRepository({ builds }, MemoryUpdateStore(), 1) { time }
+        val repo = FdroidUpdateRepository({ builds }, MemoryUpdateStore()) { time }
         repo.skip(middle)
-        assertNull(repo.availableUpdate("x"))
-        assertEquals(524000L, repo.checkNow("x").getOrThrow()?.latest?.versionCode)
+        assertNull(repo.availableUpdate(1))
+        assertEquals(2028001L, repo.checkNow(1).getOrThrow()?.latest?.versionCode)
         builds = listOf(newest, middle)
         time += FdroidUpdateRepository.CHECK_INTERVAL_MS
-        assertEquals(524100L, repo.availableUpdate("x")?.latest?.versionCode)
+        assertEquals(2028002L, repo.availableUpdate(1)?.latest?.versionCode)
     }
 
     @Test
     fun `a failed check is reported by checkNow and falls back to what was kept`() = runTest {
         var fail = false
         var time = 1000L
-        val repo = FdroidUpdateRepository({ if (fail) throw IOException("down") else listOf(newest) }, MemoryUpdateStore(), 1) { time }
-        repo.availableUpdate("x")
+        val repo = FdroidUpdateRepository({ if (fail) throw IOException("down") else listOf(newest) }, MemoryUpdateStore()) { time }
+        repo.availableUpdate(1)
         fail = true
-        assertTrue(repo.checkNow("x").isFailure)
+        assertTrue(repo.checkNow(1).isFailure)
         time += FdroidUpdateRepository.CHECK_INTERVAL_MS
-        assertEquals(524100L, repo.availableUpdate("x")?.latest?.versionCode)
+        assertEquals(2028002L, repo.availableUpdate(1)?.latest?.versionCode)
     }
 }

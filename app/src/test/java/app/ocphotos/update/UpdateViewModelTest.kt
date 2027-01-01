@@ -32,8 +32,12 @@ private class FakeUpdateRepository(
     var checkResult: Result<AppUpdate?> = Result.success(AppUpdate(release)),
 ) : UpdateRepository {
     var skipped: AppRelease? = null
-    override suspend fun availableUpdate(installedVersion: String): AppUpdate? = update
-    override suspend fun checkNow(installedVersion: String): Result<AppUpdate?> = checkResult
+    var checks = 0
+    override suspend fun availableUpdate(installedVersionCode: Long): AppUpdate? = update
+    override suspend fun checkNow(installedVersionCode: Long): Result<AppUpdate?> {
+        checks++
+        return checkResult
+    }
     override suspend fun skip(release: AppRelease) {
         skipped = release
     }
@@ -72,6 +76,13 @@ private class FakeInstaller(
     }
 }
 
+private class FakeChannelStore(var channel: UpdateChannel = UpdateChannel.STABLE) : UpdateChannelStore {
+    override suspend fun channel(): UpdateChannel = channel
+    override suspend fun setChannel(channel: UpdateChannel) {
+        this.channel = channel
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class UpdateViewModelTest {
 
@@ -79,7 +90,8 @@ class UpdateViewModelTest {
         repository: FakeUpdateRepository = FakeUpdateRepository(),
         installer: FakeInstaller = FakeInstaller(),
         installedVersion: String = "0.2.26",
-    ) = UpdateViewModel(repository, installer, installedVersion)
+        channels: FakeChannelStore = FakeChannelStore(),
+    ) = UpdateViewModel(repository, installer, AppVersion.code(installedVersion)!!, channels)
 
     @Test
     fun `the check on start announces the release`() = runTest {
@@ -261,28 +273,78 @@ class UpdateViewModelTest {
     }
 
     @Test
-    fun `the dev build keeps a downloaded APK with a higher versionCode`() = runTest {
+    fun `a dev build keeps a downloaded APK with a higher versionCode`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
-            // Same version numbers: only the versionCode tells the dev builds apart.
-            val installer = FakeInstaller(kept = DownloadedUpdate("0.2.27+dev.1.aaaaaaa", 1000, 524100))
-            val vm = UpdateViewModel(FakeUpdateRepository(), installer, "0.2.27+dev.9.bbbbbbb", 524000)
+            val installer = FakeInstaller(kept = DownloadedUpdate("0.2.28-dev.2", 1000, 2028002))
+            val vm = viewModel(installer = installer, installedVersion = "0.2.28-dev.1")
             advanceUntilIdle()
-            assertEquals("0.2.27+dev.1.aaaaaaa", vm.state.value.ready)
+            assertEquals("0.2.28-dev.2", vm.state.value.ready)
         } finally {
             Dispatchers.resetMain()
         }
     }
 
     @Test
-    fun `the dev build deletes a downloaded APK that is not newer by versionCode`() = runTest {
+    fun `a downloaded APK that is not newer by versionCode is deleted`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
-            val installer = FakeInstaller(kept = DownloadedUpdate("0.2.28+dev.1.aaaaaaa", 1000, 524000))
-            val vm = UpdateViewModel(FakeUpdateRepository(), installer, "0.2.27+dev.9.bbbbbbb", 524000)
+            // The dev build of the installed stable release is older than it.
+            val installer = FakeInstaller(kept = DownloadedUpdate("0.2.28-dev.5", 1000))
+            val vm = viewModel(installer = installer, installedVersion = "0.2.28")
             advanceUntilIdle()
             assertNull(vm.state.value.ready)
             assertTrue(installer.deleted)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `the stored channel is shown`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val vm = viewModel(channels = FakeChannelStore(UpdateChannel.DEV))
+            advanceUntilIdle()
+            assertEquals(UpdateChannel.DEV, vm.state.value.channel)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `switching the channel stores it, drops the old download and checks at once`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val channels = FakeChannelStore()
+            val repository = FakeUpdateRepository()
+            val installer = FakeInstaller(kept = DownloadedUpdate("v0.2.28", 1000))
+            val vm = viewModel(repository, installer, channels = channels)
+            advanceUntilIdle()
+            assertEquals("v0.2.28", vm.state.value.ready)
+            vm.setChannel(UpdateChannel.DEV)
+            advanceUntilIdle()
+            assertEquals(UpdateChannel.DEV, channels.channel)
+            assertEquals(UpdateChannel.DEV, vm.state.value.channel)
+            assertTrue(installer.deleted)
+            assertNull(vm.state.value.ready)
+            assertEquals(1, repository.checks)
+            assertEquals("v0.2.28", vm.state.value.update?.latest?.version)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `choosing the channel already in use does nothing`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val repository = FakeUpdateRepository()
+            val vm = viewModel(repository)
+            advanceUntilIdle()
+            vm.setChannel(UpdateChannel.STABLE)
+            advanceUntilIdle()
+            assertEquals(0, repository.checks)
         } finally {
             Dispatchers.resetMain()
         }
