@@ -95,7 +95,7 @@ android {
         minSdk = 29
         targetSdk = 37
         // The last release; the dev builds are named after the next one.
-        versionName = "0.2.27"
+        versionName = "0.2.28"
         versionCode = versionCodeOf(versionName!!, stableBuild)
         buildConfigField("String", "UPDATE_CHANNEL_DEFAULT", "\"stable\"")
     }
