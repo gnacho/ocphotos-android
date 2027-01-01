@@ -7,7 +7,7 @@ From 0.2.19 on, CI refuses a build whose version has no entry here.
 
 ## Unreleased
 
-- Opt-in "Camera backup" uploads new phone photos and videos to the OpenCloud personal space over WebDAV, with Wi-Fi only, only while charging and include existing options, plus a destination folder choice (#85).
+- Opt-in "Camera backup" uploads new phone photos and videos to the OpenCloud personal space over WebDAV, with per-folder rules (choose which phone folders are backed up and the destination for each), plus Wi-Fi only, only while charging and include existing options (#85).
 
 ## 0.2.27 (2026-12-30)
 

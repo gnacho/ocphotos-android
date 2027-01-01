@@ -1,10 +1,8 @@
 package app.ocphotos.backup
 
-import java.util.Calendar
-
 // Pure destination-path logic for the camera backup, kept free of Android so it
-// can be unit-tested on the JVM. The remote layout is:
-//   <destination>/YYYY/MM/<DISPLAY_NAME>
+// can be unit-tested on the JVM. Files land flat in the destination folder:
+//   <destination>/<DISPLAY_NAME>
 // where <destination> is the resolved destination folder, by default the "Camera"
 // folder under the first effective scan root.
 object CameraBackupPaths {
@@ -63,12 +61,6 @@ object CameraBackupPaths {
         return defaultDestination(roots)
     }
 
-    /** Year and month (1-12) of an epoch-millis timestamp. */
-    fun yearMonth(epochMillis: Long): Pair<Int, Int> {
-        val cal = Calendar.getInstance().apply { timeInMillis = epochMillis }
-        return cal.get(Calendar.YEAR) to (cal.get(Calendar.MONTH) + 1)
-    }
-
     /**
      * Appends the collision suffix before the extension: "IMG.jpg" -> "IMG (1).jpg".
      * A suffix <= 0 returns the name unchanged.
@@ -84,16 +76,22 @@ object CameraBackupPaths {
     }
 
     /**
-     * Full remote path for an item. [destinationFolder] is the resolved destination
-     * (already containing "Camera" when automatic). [epochMillis] is the taken/added
-     * timestamp used to pick the YYYY/MM folder. Path separators in the display name are
-     * neutralised so a hostile name cannot escape the folder.
+     * Normalises a MediaStore source folder (RELATIVE_PATH) for exact comparison: no
+     * leading/trailing slashes, then one trailing slash, so "DCIM/Camera" and
+     * "DCIM/Camera/" are equal. "" stays "" (the volume root).
      */
-    fun remotePath(destinationFolder: String, epochMillis: Long, displayName: String, suffix: Int = 0): String {
+    fun normaliseSource(path: String): String {
+        val trimmed = path.trim().trim('/')
+        return if (trimmed.isEmpty()) "" else "$trimmed/"
+    }
+
+    /**
+     * Full remote path for an item, flat inside [destinationFolder]. Path separators in
+     * the display name are neutralised so a hostile name cannot escape the folder.
+     */
+    fun remotePath(destinationFolder: String, displayName: String, suffix: Int = 0): String {
         val name = collisionName(displayName.replace(Regex("[/\\\\]"), "_"), suffix)
-        val (year, month) = yearMonth(epochMillis)
         val folder = destinationFolder.trim('/')
-        val monthPart = month.toString().padStart(2, '0')
-        return if (folder.isEmpty()) "$year/$monthPart/$name" else "$folder/$year/$monthPart/$name"
+        return if (folder.isEmpty()) name else "$folder/$name"
     }
 }

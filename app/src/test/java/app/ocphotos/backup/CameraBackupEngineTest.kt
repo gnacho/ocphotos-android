@@ -2,6 +2,7 @@ package app.ocphotos.backup
 
 import app.ocphotos.data.local.UploadEntity
 import app.ocphotos.data.remote.dto.PhotoSettingsDto
+import app.ocphotos.data.settings.CameraBackupRule
 import app.ocphotos.testutil.FakeDavClient
 import app.ocphotos.testutil.FakeMediaStoreSource
 import app.ocphotos.testutil.FakePhotosApi
@@ -11,19 +12,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Calendar
-import java.util.TimeZone
 
 class CameraBackupEngineTest {
-
-    private fun millis(year: Int, month: Int, day: Int): Long {
-        val cal = Calendar.getInstance().apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-            clear()
-            set(year, month - 1, day, 0, 0, 0)
-        }
-        return cal.timeInMillis
-    }
 
     private fun api(root: String = "Fotos") = FakePhotosApi().apply {
         photoSettingsResult = PhotoSettingsDto(
@@ -32,6 +22,12 @@ class CameraBackupEngineTest {
             defaultScanRoot = root,
         )
     }
+
+    private fun rule(
+        sourcePath: String = "DCIM/Camera/",
+        destination: String = "",
+        addedAt: Long = 0L,
+    ) = CameraBackupRule(sourcePath = sourcePath, destination = destination, addedAt = addedAt)
 
     private fun engine(
         api: FakePhotosApi,
@@ -50,7 +46,7 @@ class CameraBackupEngineTest {
         var synced = 0
 
         val result = engine(api, media, uploadDao, dav, onBatchUploaded = { synced++ })
-            .run(includeExisting = true, enabledAtMillis = 0)
+            .run(includeExisting = true, enabledAtMillis = 0, rules = listOf(rule()))
 
         assertEquals(2, result.uploaded)
         assertEquals(0, result.pending)
@@ -64,16 +60,17 @@ class CameraBackupEngineTest {
     @Test
     fun `skips items already uploaded and does not rescan`() = runTest {
         val api = api()
-        val taken = millis(2024, 3, 5)
-        val media = FakeMediaStoreSource(
-            listOf(mediaItem(1, dateTaken = taken), mediaItem(2, dateTaken = taken))
-        )
+        val media = FakeMediaStoreSource(listOf(mediaItem(1), mediaItem(2)))
         val uploadDao = FakeUploadDao()
-        uploadDao.items[1] = UploadEntity(1, 1000, 1000, "Fotos/Camera/2024/03/IMG_1.jpg")
-        uploadDao.items[2] = UploadEntity(2, 1000, 1000, "Fotos/Camera/2024/03/IMG_2.jpg")
+        uploadDao.items[1] = UploadEntity(1, 1000, 1000, "Fotos/Camera/IMG_1.jpg")
+        uploadDao.items[2] = UploadEntity(2, 1000, 1000, "Fotos/Camera/IMG_2.jpg")
         val dav = FakeDavClient()
 
-        val result = engine(api, media, uploadDao, dav).run(includeExisting = true, enabledAtMillis = 0)
+        val result = engine(api, media, uploadDao, dav).run(
+            includeExisting = true,
+            enabledAtMillis = 0,
+            rules = listOf(rule()),
+        )
 
         assertEquals(0, result.uploaded)
         assertTrue(dav.putCalls.isEmpty())
@@ -89,7 +86,11 @@ class CameraBackupEngineTest {
         val uploadDao = FakeUploadDao()
         val dav = FakeDavClient()
 
-        val result = engine(api, media, uploadDao, dav).run(includeExisting = true, enabledAtMillis = 0)
+        val result = engine(api, media, uploadDao, dav).run(
+            includeExisting = true,
+            enabledAtMillis = 0,
+            rules = listOf(rule()),
+        )
 
         assertEquals(0, result.uploaded)
         assertEquals(0, api.rescanCalls)
@@ -99,17 +100,21 @@ class CameraBackupEngineTest {
     @Test
     fun `collision renames with a numeric suffix instead of overwriting`() = runTest {
         val api = api()
-        val media = FakeMediaStoreSource(listOf(mediaItem(1, displayName = "IMG.jpg", dateTaken = millis(2024, 3, 5))))
+        val media = FakeMediaStoreSource(listOf(mediaItem(1, displayName = "IMG.jpg")))
         val uploadDao = FakeUploadDao()
         val dav = FakeDavClient().apply {
-            existing += "Fotos/Camera/2024/03/IMG.jpg"
+            existing += "Fotos/Camera/IMG.jpg"
         }
 
-        val result = engine(api, media, uploadDao, dav).run(includeExisting = true, enabledAtMillis = 0)
+        val result = engine(api, media, uploadDao, dav).run(
+            includeExisting = true,
+            enabledAtMillis = 0,
+            rules = listOf(rule()),
+        )
 
         assertEquals(1, result.uploaded)
-        assertEquals("Fotos/Camera/2024/03/IMG (1).jpg", uploadDao.items[1]?.remotePath)
-        assertTrue("Fotos/Camera/2024/03/IMG (1).jpg" in dav.written)
+        assertEquals("Fotos/Camera/IMG (1).jpg", uploadDao.items[1]?.remotePath)
+        assertTrue("Fotos/Camera/IMG (1).jpg" in dav.written)
     }
 
     @Test
@@ -121,7 +126,11 @@ class CameraBackupEngineTest {
 
         var thrown: Throwable? = null
         try {
-            engine(api, media, uploadDao, dav).run(includeExisting = true, enabledAtMillis = 0)
+            engine(api, media, uploadDao, dav).run(
+                includeExisting = true,
+                enabledAtMillis = 0,
+                rules = listOf(rule()),
+            )
         } catch (e: Throwable) {
             thrown = e
         }
@@ -144,7 +153,11 @@ class CameraBackupEngineTest {
         val dav = FakeDavClient()
 
         // enabledAtMillis 200_000 -> minDateAdded 200 seconds.
-        val result = engine(api, media, uploadDao, dav).run(includeExisting = false, enabledAtMillis = 200_000)
+        val result = engine(api, media, uploadDao, dav).run(
+            includeExisting = false,
+            enabledAtMillis = 200_000,
+            rules = listOf(rule()),
+        )
 
         assertEquals(1, result.uploaded)
         assertTrue(2L in uploadDao.items)
@@ -158,25 +171,112 @@ class CameraBackupEngineTest {
         val uploadDao = FakeUploadDao()
         val dav = FakeDavClient()
 
-        val result = engine(api, media, uploadDao, dav).run(includeExisting = true, enabledAtMillis = 200_000)
+        val result = engine(api, media, uploadDao, dav).run(
+            includeExisting = true,
+            enabledAtMillis = 200_000,
+            rules = listOf(rule()),
+        )
 
         assertEquals(1, result.uploaded)
         assertTrue(1L in uploadDao.items)
     }
 
     @Test
-    fun `falls back to date added when date taken is missing`() = runTest {
+    fun `a newly added rule only uploads items added after it`() = runTest {
         val api = api()
-        val addedSeconds = millis(2023, 7, 4) / 1000
+        // WhatsApp was added as a rule later (addedAt 200_000 ms = 200 s): its older
+        // items are not uploaded unless "include existing" is on.
         val media = FakeMediaStoreSource(
-            listOf(mediaItem(1, displayName = "IMG.jpg", dateAdded = addedSeconds, dateTaken = 0))
+            listOf(
+                mediaItem(1, dateAdded = 100, relativePath = "Android/media/com.whatsapp/WhatsApp Images/"),
+                mediaItem(2, dateAdded = 300, relativePath = "Android/media/com.whatsapp/WhatsApp Images/"),
+            )
         )
         val uploadDao = FakeUploadDao()
         val dav = FakeDavClient()
 
-        engine(api, media, uploadDao, dav).run(includeExisting = true, enabledAtMillis = 0)
+        val result = engine(api, media, uploadDao, dav).run(
+            includeExisting = false,
+            enabledAtMillis = 0,
+            rules = listOf(rule(sourcePath = "Android/media/com.whatsapp/WhatsApp Images/", addedAt = 200_000)),
+        )
 
-        assertEquals("Fotos/Camera/2023/07/IMG.jpg", uploadDao.items[1]?.remotePath)
+        assertEquals(1, result.uploaded)
+        assertTrue(2L in uploadDao.items)
+        assertTrue(1L !in uploadDao.items)
+    }
+
+    @Test
+    fun `a rule still honours the last enable even when added earlier`() = runTest {
+        val api = api()
+        // The rule existed before the last enable (enabledAt 200_000 ms): re-enabling
+        // resets the window, so old items are skipped like the single-folder behaviour.
+        val media = FakeMediaStoreSource(
+            listOf(
+                mediaItem(1, dateAdded = 100),
+                mediaItem(2, dateAdded = 300),
+            )
+        )
+        val uploadDao = FakeUploadDao()
+        val dav = FakeDavClient()
+
+        val result = engine(api, media, uploadDao, dav).run(
+            includeExisting = false,
+            enabledAtMillis = 200_000,
+            rules = listOf(rule(addedAt = 100_000)),
+        )
+
+        assertEquals(1, result.uploaded)
+        assertTrue(2L in uploadDao.items)
+        assertTrue(1L !in uploadDao.items)
+    }
+
+    @Test
+    fun `only items in matching folders are uploaded`() = runTest {
+        val api = api()
+        val media = FakeMediaStoreSource(
+            listOf(
+                mediaItem(1, relativePath = "DCIM/Camera/"),
+                mediaItem(2, relativePath = "DCIM/Camera/"),
+                mediaItem(3, relativePath = "Pictures/Screenshots/"),
+            )
+        )
+        val uploadDao = FakeUploadDao()
+        val dav = FakeDavClient()
+
+        val result = engine(api, media, uploadDao, dav).run(
+            includeExisting = true,
+            enabledAtMillis = 0,
+            rules = listOf(rule()), // only DCIM/Camera/
+        )
+
+        assertEquals(2, result.uploaded)
+        assertTrue(1L in uploadDao.items)
+        assertTrue(2L in uploadDao.items)
+        assertTrue(3L !in uploadDao.items)
+    }
+
+    @Test
+    fun `subfolders are not matched by a parent rule`() = runTest {
+        val api = api()
+        val media = FakeMediaStoreSource(
+            listOf(
+                mediaItem(1, relativePath = "DCIM/Camera/"),
+                mediaItem(2, relativePath = "DCIM/Camera/Raw/"),
+            )
+        )
+        val uploadDao = FakeUploadDao()
+        val dav = FakeDavClient()
+
+        val result = engine(api, media, uploadDao, dav).run(
+            includeExisting = true,
+            enabledAtMillis = 0,
+            rules = listOf(rule()), // DCIM/Camera/ only
+        )
+
+        assertEquals(1, result.uploaded)
+        assertTrue(1L in uploadDao.items)
+        assertTrue(2L !in uploadDao.items)
     }
 
     @Test
@@ -188,37 +288,39 @@ class CameraBackupEngineTest {
                 defaultScanRoot = "Fotos",
             )
         }
-        val taken = millis(2024, 3, 5)
-        val media = FakeMediaStoreSource(listOf(mediaItem(1, displayName = "IMG.jpg", dateTaken = taken)))
+        val media = FakeMediaStoreSource(listOf(mediaItem(1, displayName = "IMG.jpg")))
         val uploadDao = FakeUploadDao()
         val dav = FakeDavClient()
 
         engine(api, media, uploadDao, dav).run(
             includeExisting = true,
             enabledAtMillis = 0,
-            cameraBackupFolder = "Mi Nube/Fotos Móvil",
+            rules = listOf(rule(destination = "Mi Nube/Fotos Móvil")),
         )
 
-        assertEquals("Mi Nube/Fotos Móvil/2024/03/IMG.jpg", uploadDao.items[1]?.remotePath)
-        assertEquals(listOf("Mi Nube/Fotos Móvil/2024/03"), dav.mkdirCalls)
+        assertEquals("Mi Nube/Fotos Móvil/IMG.jpg", uploadDao.items[1]?.remotePath)
+        assertEquals(listOf("Mi Nube/Fotos Móvil"), dav.mkdirCalls)
     }
 
     @Test
     fun `creates each directory only once per batch`() = runTest {
         val api = api()
-        val taken = millis(2024, 3, 5)
         val media = FakeMediaStoreSource(
             listOf(
-                mediaItem(1, displayName = "A.jpg", dateTaken = taken),
-                mediaItem(2, displayName = "B.jpg", dateTaken = taken),
+                mediaItem(1, displayName = "A.jpg"),
+                mediaItem(2, displayName = "B.jpg"),
             )
         )
         val uploadDao = FakeUploadDao()
         val dav = FakeDavClient()
 
-        engine(api, media, uploadDao, dav).run(includeExisting = true, enabledAtMillis = 0)
+        engine(api, media, uploadDao, dav).run(
+            includeExisting = true,
+            enabledAtMillis = 0,
+            rules = listOf(rule()),
+        )
 
-        assertEquals(listOf("Fotos/Camera/2024/03"), dav.mkdirCalls)
+        assertEquals(listOf("Fotos/Camera"), dav.mkdirCalls)
         assertEquals(2, dav.putCalls.size)
     }
 }

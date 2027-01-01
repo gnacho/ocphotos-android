@@ -150,12 +150,13 @@ class MainActivity : ComponentActivity() {
 
     private val repository get() = (application as PhotosApplication).container.repository
     private val settingsStore get() = (application as PhotosApplication).container.settingsStore
+    private val mediaStore get() = (application as PhotosApplication).container.mediaStoreSource
 
     private val loginViewModel: LoginViewModel by viewModels {
         LoginViewModel.factory(repository)
     }
     private val settingsViewModel: SettingsViewModel by viewModels {
-        SettingsViewModel.factory(settingsStore, repository)
+        SettingsViewModel.factory(settingsStore, repository, mediaStore)
     }
     private val updateViewModel: UpdateViewModel by viewModels {
         val container = (application as PhotosApplication).container
@@ -468,6 +469,7 @@ class MainActivity : ComponentActivity() {
                     composable("settings") {
                         val settings by settingsViewModel.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
                         val folders by settingsViewModel.folders.collectAsStateWithLifecycle()
+                        val backupFolders by settingsViewModel.backupFolders.collectAsStateWithLifecycle()
                         SettingsScreen(
                             settings = settings,
                             onTheme = settingsViewModel::setTheme,
@@ -498,7 +500,11 @@ class MainActivity : ComponentActivity() {
                             onCameraBackupWifiOnly = settingsViewModel::setCameraBackupWifiOnly,
                             onCameraBackupChargingOnly = settingsViewModel::setCameraBackupChargingOnly,
                             onCameraBackupIncludeExisting = settingsViewModel::setCameraBackupIncludeExisting,
-                            onCameraBackupFolder = settingsViewModel::setCameraBackupFolder,
+                            backupFolders = backupFolders,
+                            onAddBackupRule = settingsViewModel::addBackupRule,
+                            onRemoveBackupRule = settingsViewModel::removeBackupRule,
+                            onChangeBackupRuleDestination = settingsViewModel::changeBackupRuleDestination,
+                            onLoadBackupFolders = settingsViewModel::loadBackupFolders,
                         )
                     }
                     composable(

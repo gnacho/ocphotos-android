@@ -11,8 +11,35 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** One per-folder backup rule: a phone folder and where its items go on the server. */
+@Serializable
+data class CameraBackupRule(
+    /** MediaStore RELATIVE_PATH of the phone folder, e.g. "DCIM/Camera/". */
+    val sourcePath: String,
+    /** Chosen destination folder; "" means automatic (<first root>/Camera). */
+    val destination: String = "",
+    /** When the rule was added, epoch millis; the cutoff for "only new items". */
+    val addedAt: Long = 0L,
+)
+
+/** JSON (de)serialisation of the persisted rules, kept testable on the JVM. */
+object CameraBackupRulesJson {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun encode(rules: List<CameraBackupRule>): String = json.encodeToString(rules)
+
+    fun decode(raw: String?): List<CameraBackupRule> =
+        raw?.takeIf { it.isNotBlank() }?.let {
+            runCatching { json.decodeFromString<List<CameraBackupRule>>(it) }.getOrNull()
+        } ?: emptyList()
+}
 
 /** Runtime status of the last camera backup, shown on the settings screen. */
 data class CameraBackupStatus(
@@ -31,8 +58,8 @@ data class AppSettings(
     val cameraBackupWifiOnly: Boolean = true,
     val cameraBackupChargingOnly: Boolean = false,
     val cameraBackupIncludeExisting: Boolean = false,
-    /** Chosen destination folder for the backup; "" means automatic (<first root>/Camera). */
-    val cameraBackupFolder: String = "",
+    /** Per-folder backup rules; empty until the feature is first enabled. */
+    val cameraBackupRules: List<CameraBackupRule> = emptyList(),
     /** When camera backup was last enabled, epoch millis. */
     val cameraBackupEnabledAt: Long = 0L,
     val cameraBackupStatus: CameraBackupStatus = CameraBackupStatus(),
@@ -46,7 +73,7 @@ interface SettingsStore {
     suspend fun setCameraBackupWifiOnly(wifiOnly: Boolean)
     suspend fun setCameraBackupChargingOnly(chargingOnly: Boolean)
     suspend fun setCameraBackupIncludeExisting(includeExisting: Boolean)
-    suspend fun setCameraBackupFolder(folder: String)
+    suspend fun setCameraBackupRules(rules: List<CameraBackupRule>)
     suspend fun setCameraBackupStatus(status: CameraBackupStatus)
 }
 
@@ -60,7 +87,7 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
     private val keyCameraBackupWifiOnly = booleanPreferencesKey("camera_backup_wifi_only")
     private val keyCameraBackupChargingOnly = booleanPreferencesKey("camera_backup_charging_only")
     private val keyCameraBackupIncludeExisting = booleanPreferencesKey("camera_backup_include_existing")
-    private val keyCameraBackupFolder = stringPreferencesKey("camera_backup_folder")
+    private val keyCameraBackupRules = stringPreferencesKey("camera_backup_rules")
     private val keyCameraBackupEnabledAt = longPreferencesKey("camera_backup_enabled_at")
     private val keyCameraBackupLastRunAt = longPreferencesKey("camera_backup_last_run_at")
     private val keyCameraBackupPending = intPreferencesKey("camera_backup_pending")
@@ -76,7 +103,7 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
             cameraBackupWifiOnly = prefs[keyCameraBackupWifiOnly] ?: true,
             cameraBackupChargingOnly = prefs[keyCameraBackupChargingOnly] ?: false,
             cameraBackupIncludeExisting = prefs[keyCameraBackupIncludeExisting] ?: false,
-            cameraBackupFolder = prefs[keyCameraBackupFolder] ?: "",
+            cameraBackupRules = CameraBackupRulesJson.decode(prefs[keyCameraBackupRules]),
             cameraBackupEnabledAt = prefs[keyCameraBackupEnabledAt] ?: 0L,
             cameraBackupStatus = CameraBackupStatus(
                 lastRunAt = prefs[keyCameraBackupLastRunAt],
@@ -100,10 +127,18 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
             prefs[keyCameraBackupEnabled] = enabled
             if (enabled) {
                 // A fresh enable starts a new "from now on" window and clears any stale error.
-                prefs[keyCameraBackupEnabledAt] = System.currentTimeMillis()
+                val now = System.currentTimeMillis()
+                prefs[keyCameraBackupEnabledAt] = now
                 prefs[keyCameraBackupIncludeExisting] = false
                 prefs.remove(keyCameraBackupErrorRes)
                 prefs.remove(keyCameraBackupErrorArg)
+                // First enable seeds the default rule (camera folder -> automatic), so
+                // there is always at least one folder to back up.
+                if (CameraBackupRulesJson.decode(prefs[keyCameraBackupRules]).isEmpty()) {
+                    prefs[keyCameraBackupRules] = CameraBackupRulesJson.encode(
+                        listOf(CameraBackupRule(sourcePath = "DCIM/Camera/", addedAt = now))
+                    )
+                }
             } else {
                 prefs.remove(keyCameraBackupEnabledAt)
                 prefs.remove(keyCameraBackupIncludeExisting)
@@ -123,8 +158,8 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
         context.settingsDataStore.edit { it[keyCameraBackupIncludeExisting] = includeExisting }
     }
 
-    override suspend fun setCameraBackupFolder(folder: String) {
-        context.settingsDataStore.edit { it[keyCameraBackupFolder] = folder }
+    override suspend fun setCameraBackupRules(rules: List<CameraBackupRule>) {
+        context.settingsDataStore.edit { it[keyCameraBackupRules] = CameraBackupRulesJson.encode(rules) }
     }
 
     override suspend fun setCameraBackupStatus(status: CameraBackupStatus) {

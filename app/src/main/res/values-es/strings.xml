@@ -111,12 +111,15 @@
 
     <!-- Copia de seguridad de la cámara -->
     <string name="settings_camera_backup">Copia de seguridad de la cámara</string>
-    <string name="settings_camera_backup_desc">Sube las fotos y vídeos nuevos de este móvil a la carpeta Camera de tu OpenCloud.</string>
+    <string name="settings_camera_backup_desc">Sube las fotos y vídeos nuevos de las carpetas que elijas a tu OpenCloud.</string>
     <string name="settings_camera_backup_wifi_only">Solo por Wi-Fi</string>
     <string name="settings_camera_backup_charging_only">Solo mientras carga</string>
     <string name="settings_camera_backup_include_existing">Incluir fotos existentes</string>
-    <string name="settings_camera_backup_destination">Carpeta de destino</string>
-    <string name="settings_camera_backup_destination_hint">%1$s/AAAA/MM</string>
+    <string name="settings_camera_backup_folders">Carpetas</string>
+    <string name="settings_camera_backup_folders_help">Elige qué carpetas del móvil se copian y a dónde va cada una.</string>
+    <string name="settings_camera_backup_rule_to">%1$s → %2$s</string>
+    <string name="settings_camera_backup_item_count">%1$d elementos</string>
+    <string name="settings_camera_backup_no_folders">No se han encontrado carpetas en el móvil.</string>
     <string name="settings_camera_backup_destination_automatic">Automática</string>
     <string name="settings_camera_backup_choose_destination">Elegir carpeta de destino</string>
     <string name="settings_camera_backup_default">Predeterminada</string>

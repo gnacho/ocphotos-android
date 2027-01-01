@@ -32,7 +32,7 @@ class CameraBackupWorker(
         val result: BackupResult
         try {
             result = container.cameraBackupEngine(session)
-                .run(settings.cameraBackupIncludeExisting, settings.cameraBackupEnabledAt, settings.cameraBackupFolder)
+                .run(settings.cameraBackupIncludeExisting, settings.cameraBackupEnabledAt, settings.cameraBackupRules)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

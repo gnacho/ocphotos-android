@@ -5,21 +5,28 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.ocphotos.backup.CameraBackupPaths
+import app.ocphotos.backup.MediaFolder
+import app.ocphotos.backup.MediaStoreSource
 import app.ocphotos.data.repo.PhotosRepository
 import app.ocphotos.data.settings.AppSettings
+import app.ocphotos.data.settings.CameraBackupRule
 import app.ocphotos.data.settings.SettingsStore
 import app.ocphotos.data.settings.ThemeMode
 import app.ocphotos.util.UiError
 import app.ocphotos.util.friendlyError
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import retrofit2.HttpException
 
@@ -76,6 +83,12 @@ data class FoldersUiState(
     val backupCandidates: List<String> get() = CameraBackupPaths.candidates(effectiveRoots)
 }
 
+/** Phone folders available to back up (the "Add folder" picker), with their counts. */
+data class BackupFoldersState(
+    val loading: Boolean = false,
+    val available: List<MediaFolder> = emptyList(),
+)
+
 /** Same rules as store.NormaliseScanRoot in ocapps: "" stays "", "/" is the whole space. */
 internal fun normaliseFolder(raw: String): String {
     val t = raw.trim()
@@ -108,6 +121,8 @@ internal fun underAnyRoot(folder: String, roots: List<String>): Boolean =
 class SettingsViewModel(
     private val store: SettingsStore,
     private val repository: PhotosRepository? = null,
+    private val mediaStore: MediaStoreSource? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = store.settings
@@ -115,6 +130,9 @@ class SettingsViewModel(
 
     private val _folders = MutableStateFlow(FoldersUiState())
     val folders: StateFlow<FoldersUiState> = _folders.asStateFlow()
+
+    private val _backupFolders = MutableStateFlow(BackupFoldersState())
+    val backupFolders: StateFlow<BackupFoldersState> = _backupFolders.asStateFlow()
 
     init {
         // MainActivity creates this ViewModel before the session is bound (it also
@@ -155,8 +173,52 @@ class SettingsViewModel(
         viewModelScope.launch { store.setCameraBackupIncludeExisting(includeExisting) }
     }
 
-    fun setCameraBackupFolder(folder: String) {
-        viewModelScope.launch { store.setCameraBackupFolder(folder) }
+    /** Lists the phone folders (with counts) available to back up, for the picker. */
+    fun loadBackupFolders() {
+        val source = mediaStore ?: return
+        _backupFolders.update { it.copy(loading = true) }
+        viewModelScope.launch {
+            val result = withContext(ioDispatcher) { source.folders() }
+            _backupFolders.update { it.copy(loading = false, available = result) }
+        }
+    }
+
+    fun addBackupRule(sourcePath: String, destination: String = "") {
+        viewModelScope.launch {
+            val current = store.settings.first().cameraBackupRules
+            if (current.any {
+                    CameraBackupPaths.normaliseSource(it.sourcePath) ==
+                        CameraBackupPaths.normaliseSource(sourcePath)
+                }
+            ) {
+                return@launch
+            }
+            store.setCameraBackupRules(
+                current + CameraBackupRule(
+                    sourcePath = sourcePath,
+                    destination = destination,
+                    addedAt = System.currentTimeMillis(),
+                )
+            )
+        }
+    }
+
+    fun removeBackupRule(sourcePath: String) {
+        viewModelScope.launch {
+            store.setCameraBackupRules(
+                store.settings.first().cameraBackupRules.filter { it.sourcePath != sourcePath }
+            )
+        }
+    }
+
+    fun changeBackupRuleDestination(sourcePath: String, destination: String) {
+        viewModelScope.launch {
+            store.setCameraBackupRules(
+                store.settings.first().cameraBackupRules.map {
+                    if (it.sourcePath == sourcePath) it.copy(destination = destination) else it
+                }
+            )
+        }
     }
 
     // ---- Photo folders (ocapps#187, ocphotos-android#64) ----
@@ -403,8 +465,12 @@ class SettingsViewModel(
         private const val SCAN_POLL_MS = 2_000L
         private const val SCAN_WAIT_MS = 3 * 60_000L
 
-        fun factory(store: SettingsStore, repository: PhotosRepository? = null) = viewModelFactory {
-            initializer { SettingsViewModel(store, repository) }
+        fun factory(
+            store: SettingsStore,
+            repository: PhotosRepository? = null,
+            mediaStore: MediaStoreSource? = null,
+        ) = viewModelFactory {
+            initializer { SettingsViewModel(store, repository, mediaStore) }
         }
     }
 }

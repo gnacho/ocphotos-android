@@ -24,12 +24,23 @@ data class MediaItem(
     val mimeType: String,
     /** Content URI as a String (android.net.Uri.toString()). */
     val contentUri: String,
+    /** MediaStore RELATIVE_PATH, e.g. "DCIM/Camera/". */
+    val relativePath: String,
+)
+
+// One phone folder (a MediaStore bucket) with its label and item count, for the
+// per-folder backup picker.
+data class MediaFolder(
+    val relativePath: String,
+    val label: String,
+    val count: Int,
 )
 
 // Source of the phone's images and videos. Abstract so the engine can be driven with
 // an in-memory fake in unit tests.
 interface MediaStoreSource {
     fun query(): List<MediaItem>
+    fun folders(): List<MediaFolder>
     fun open(item: MediaItem): InputStream
 }
 
@@ -47,6 +58,13 @@ class AndroidMediaStoreSource(context: Context) : MediaStoreSource {
         return items
     }
 
+    override fun folders(): List<MediaFolder> {
+        val counts = LinkedHashMap<String, MediaFolder>()
+        accumulate(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, counts)
+        accumulate(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, counts)
+        return counts.values.toList()
+    }
+
     override fun open(item: MediaItem): InputStream {
         val uri = Uri.parse(item.contentUri)
         return resolver.openInputStream(uri)
@@ -62,6 +80,7 @@ class AndroidMediaStoreSource(context: Context) : MediaStoreSource {
             MediaStore.MediaColumns.DATE_MODIFIED,
             MediaStore.MediaColumns.DATE_TAKEN,
             MediaStore.MediaColumns.MIME_TYPE,
+            MediaStore.MediaColumns.RELATIVE_PATH,
         )
         val result = mutableListOf<MediaItem>()
         resolver.query(collection, projection, null, null, null)?.use { cursor ->
@@ -72,6 +91,7 @@ class AndroidMediaStoreSource(context: Context) : MediaStoreSource {
             val modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
             val takenCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_TAKEN)
             val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+            val relCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
                 result += MediaItem(
@@ -83,9 +103,35 @@ class AndroidMediaStoreSource(context: Context) : MediaStoreSource {
                     dateTaken = cursor.getLong(takenCol),
                     mimeType = cursor.getString(mimeCol) ?: "application/octet-stream",
                     contentUri = ContentUris.withAppendedId(collection, id).toString(),
+                    relativePath = cursor.getString(relCol) ?: "",
                 )
             }
         }
         return result
+    }
+
+    private fun accumulate(collection: Uri, counts: MutableMap<String, MediaFolder>) {
+        val projection = arrayOf(
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
+        )
+        resolver.query(collection, projection, null, null, null)?.use { cursor ->
+            val pathCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
+            val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                val path = cursor.getString(pathCol) ?: ""
+                val label = cursor.getString(nameCol).orEmpty()
+                val existing = counts[path]
+                if (existing == null) {
+                    counts[path] = MediaFolder(
+                        relativePath = path,
+                        label = label.ifBlank { path.trim('/').substringAfterLast('/') },
+                        count = 1,
+                    )
+                } else {
+                    counts[path] = existing.copy(count = existing.count + 1)
+                }
+            }
+        }
     }
 }

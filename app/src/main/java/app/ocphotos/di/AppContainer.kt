@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import app.ocphotos.backup.AndroidMediaStoreSource
 import app.ocphotos.backup.CameraBackupEngine
+import app.ocphotos.backup.MediaStoreSource
 import app.ocphotos.backup.OkHttpDavClient
 import app.ocphotos.data.local.PhotosDatabase
 import app.ocphotos.data.remote.ApiClient
@@ -41,6 +42,10 @@ class AppContainer(context: Context) {
     val sessionStore: SessionStore = DataStoreSessionStore(appContext)
 
     val settingsStore: SettingsStore = DataStoreSettingsStore(appContext)
+
+    // MediaStore source shared by the backup engine and the settings screen (folder
+    // picker). It is stateless beyond the ContentResolver, so a single instance is fine.
+    val mediaStoreSource: MediaStoreSource = AndroidMediaStoreSource(appContext)
 
     // Current credentials, updated by the repository on bind(). Images (Coil) and
     // original downloads use the same OkHttp + AuthInterceptor so they carry auth.
@@ -120,7 +125,7 @@ class AppContainer(context: Context) {
     // client is a fresh Retrofit instance for rescan + settings against the same credentials.
     fun cameraBackupEngine(session: Session): CameraBackupEngine =
         CameraBackupEngine(
-            mediaStore = AndroidMediaStoreSource(appContext),
+            mediaStore = mediaStoreSource,
             uploadDao = database.uploadDao(),
             dav = OkHttpDavClient(davHttpClient, session.serverUrl),
             api = ApiClient.create(session.baseUrl) { Credentials(session.username, session.token) },

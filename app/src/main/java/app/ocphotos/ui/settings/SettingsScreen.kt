@@ -61,9 +61,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.core.content.ContextCompat
 import app.ocphotos.backup.CameraBackupPaths
+import app.ocphotos.backup.MediaFolder
 import app.ocphotos.BuildConfig
 import app.ocphotos.R
 import app.ocphotos.data.settings.AppSettings
+import app.ocphotos.data.settings.CameraBackupRule
 import app.ocphotos.data.settings.CameraBackupStatus
 import app.ocphotos.data.settings.ThemeMode
 import app.ocphotos.ui.components.SignOutDialog
@@ -100,7 +102,11 @@ fun SettingsScreen(
     onCameraBackupWifiOnly: (Boolean) -> Unit = {},
     onCameraBackupChargingOnly: (Boolean) -> Unit = {},
     onCameraBackupIncludeExisting: (Boolean) -> Unit = {},
-    onCameraBackupFolder: (String) -> Unit = {},
+    backupFolders: BackupFoldersState = BackupFoldersState(),
+    onAddBackupRule: (String, String) -> Unit = { _, _ -> },
+    onRemoveBackupRule: (String) -> Unit = {},
+    onChangeBackupRuleDestination: (String, String) -> Unit = { _, _ -> },
+    onLoadBackupFolders: () -> Unit = {},
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
 
@@ -131,11 +137,15 @@ fun SettingsScreen(
         CameraBackupSection(
             settings = settings,
             folders = folders,
+            backupFolders = backupFolders,
             onEnabled = onCameraBackupEnabled,
             onWifiOnly = onCameraBackupWifiOnly,
             onChargingOnly = onCameraBackupChargingOnly,
             onIncludeExisting = onCameraBackupIncludeExisting,
-            onCameraBackupFolder = onCameraBackupFolder,
+            onAddBackupRule = onAddBackupRule,
+            onRemoveBackupRule = onRemoveBackupRule,
+            onChangeBackupRuleDestination = onChangeBackupRuleDestination,
+            onLoadBackupFolders = onLoadBackupFolders,
         )
 
         HorizontalDivider(Modifier.padding(vertical = 16.dp))
@@ -257,23 +267,30 @@ fun SettingsScreen(
 }
 
 /**
- * Opt-in "Camera backup" (#85): uploads new phone photos/videos to OpenCloud. The
- * toggle requests media read permission the first time; a denial leaves the feature
- * off and explains why, and partial access (a user-selected subset) still enables it.
+ * Opt-in "Camera backup" (#85): uploads phone photos/videos to OpenCloud, folder by
+ * folder. The toggle requests media read permission the first time; a denial leaves
+ * the feature off and explains why, and partial access (a user-selected subset) still
+ * enables it. Each rule maps one phone folder to a destination on the server.
  */
 @Composable
 private fun CameraBackupSection(
     settings: AppSettings,
     folders: FoldersUiState,
+    backupFolders: BackupFoldersState,
     onEnabled: (Boolean) -> Unit,
     onWifiOnly: (Boolean) -> Unit,
     onChargingOnly: (Boolean) -> Unit,
     onIncludeExisting: (Boolean) -> Unit,
-    onCameraBackupFolder: (String) -> Unit,
+    onAddBackupRule: (String, String) -> Unit,
+    onRemoveBackupRule: (String) -> Unit,
+    onChangeBackupRuleDestination: (String, String) -> Unit,
+    onLoadBackupFolders: () -> Unit,
 ) {
     val context = LocalContext.current
     var permissionDenied by remember { mutableStateOf(false) }
-    var chooseDestination by remember { mutableStateOf(false) }
+    var folderPickerOpen by remember { mutableStateOf(false) }
+    var pendingSource by remember { mutableStateOf<String?>(null) }
+    var changeDestinationFor by remember { mutableStateOf<String?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
@@ -282,6 +299,12 @@ private fun CameraBackupSection(
         } else {
             permissionDenied = true
         }
+    }
+
+    // The label of each phone folder comes from MediaStore; load them once the feature
+    // is on so the rule rows can show "label -> destination" and the picker is ready.
+    LaunchedEffect(settings.cameraBackupEnabled) {
+        if (settings.cameraBackupEnabled && hasMediaPermission(context)) onLoadBackupFolders()
     }
 
     Text(
@@ -323,12 +346,27 @@ private fun CameraBackupSection(
         )
     }
 
-    DestinationFolderRow(
-        settings = settings,
-        folders = folders,
-        enabled = settings.cameraBackupEnabled && !folders.loading && folders.loadError == null,
-        onClick = { chooseDestination = true },
-    )
+    val ready = !folders.loading && folders.loadError == null
+    val enabled = settings.cameraBackupEnabled && ready
+
+    if (settings.cameraBackupEnabled && !hasMediaPermission(context)) {
+        Text(
+            stringResource(R.string.settings_camera_backup_permission_denied),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    } else {
+        BackupFoldersSection(
+            rules = settings.cameraBackupRules,
+            folders = folders,
+            available = backupFolders.available,
+            enabled = enabled,
+            onAdd = { folderPickerOpen = true },
+            onChangeDestination = { rule -> changeDestinationFor = rule.sourcePath },
+            onRemove = onRemoveBackupRule,
+        )
+    }
 
     if (permissionDenied) {
         Text(
@@ -341,15 +379,45 @@ private fun CameraBackupSection(
 
     BackupStatusLine(settings.cameraBackupStatus)
 
-    if (chooseDestination) {
+    if (folderPickerOpen) {
+        PhoneFolderPickerDialog(
+            folders = backupFolders.available.filter { folder ->
+                settings.cameraBackupRules.none {
+                    CameraBackupPaths.normaliseSource(it.sourcePath) ==
+                        CameraBackupPaths.normaliseSource(folder.relativePath)
+                }
+            },
+            loading = backupFolders.loading,
+            onSelect = { folder ->
+                folderPickerOpen = false
+                pendingSource = folder.relativePath
+            },
+            onDismiss = { folderPickerOpen = false },
+        )
+    }
+
+    pendingSource?.let { source ->
         DestinationFolderDialog(
             candidates = folders.backupCandidates,
-            selected = settings.cameraBackupFolder,
-            onSelect = { folder ->
-                chooseDestination = false
-                onCameraBackupFolder(folder)
+            selected = "",
+            onSelect = { destination ->
+                pendingSource = null
+                onAddBackupRule(source, destination)
             },
-            onDismiss = { chooseDestination = false },
+            onDismiss = { pendingSource = null },
+        )
+    }
+
+    changeDestinationFor?.let { source ->
+        val rule = settings.cameraBackupRules.firstOrNull { it.sourcePath == source }
+        DestinationFolderDialog(
+            candidates = folders.backupCandidates,
+            selected = rule?.destination ?: "",
+            onSelect = { destination ->
+                changeDestinationFor = null
+                onChangeBackupRuleDestination(source, destination)
+            },
+            onDismiss = { changeDestinationFor = null },
         )
     }
 }
@@ -398,74 +466,170 @@ private fun BackupStatusLine(status: CameraBackupStatus) {
 }
 
 /**
- * "Destination folder" row of the camera backup: shows where new photos will land
- * ("<folder>/YYYY/MM") and opens the single-choice picker. Disabled while the backup
- * is off or the folders that feed the choices have not loaded (yet or at all).
+ * The per-folder "Folders" list of the camera backup: one row per rule showing the
+ * phone folder and where its items go, plus an "Add folder" action. Disabled while the
+ * backup is off or the folders that feed the destination choices have not loaded.
  */
 @Composable
-private fun DestinationFolderRow(
-    settings: AppSettings,
+private fun BackupFoldersSection(
+    rules: List<CameraBackupRule>,
     folders: FoldersUiState,
+    available: List<MediaFolder>,
     enabled: Boolean,
-    onClick: () -> Unit,
+    onAdd: () -> Unit,
+    onChangeDestination: (CameraBackupRule) -> Unit,
+    onRemove: (String) -> Unit,
 ) {
-    val chosen = settings.cameraBackupFolder
+    Text(
+        stringResource(R.string.settings_camera_backup_folders),
+        style = MaterialTheme.typography.titleSmall,
+    )
+    Text(
+        stringResource(R.string.settings_camera_backup_folders_help),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+    )
+
     val ready = !folders.loading && folders.loadError == null
-    val value = when {
-        ready -> stringResource(
-            R.string.settings_camera_backup_destination_hint,
-            CameraBackupPaths.destinationFolder(folders.effectiveRoots, chosen),
+    rules.forEach { rule ->
+        BackupRuleRow(
+            rule = rule,
+            roots = folders.effectiveRoots,
+            ready = ready,
+            label = backupFolderLabel(rule, available),
+            enabled = enabled,
+            onChangeDestination = { onChangeDestination(rule) },
+            onRemove = { onRemove(rule.sourcePath) },
         )
-        chosen.isNotBlank() -> stringResource(
-            R.string.settings_camera_backup_destination_hint,
-            CameraBackupPaths.normalise(chosen),
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onAdd)
+            .padding(vertical = 8.dp),
+    ) {
+        Icon(
+            Icons.Filled.Add,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
         )
+        Spacer(Modifier.width(16.dp))
+        Text(
+            stringResource(R.string.settings_add_folder),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+@Composable
+private fun BackupRuleRow(
+    rule: CameraBackupRule,
+    roots: List<String>,
+    ready: Boolean,
+    label: String,
+    enabled: Boolean,
+    onChangeDestination: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val destination = when {
+        ready -> CameraBackupPaths.destinationFolder(roots, rule.destination).ifEmpty { "/" }
+        rule.destination.isNotBlank() -> CameraBackupPaths.normalise(rule.destination).ifEmpty { "/" }
         else -> stringResource(R.string.settings_camera_backup_destination_automatic)
     }
 
-    Column {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = enabled, onClick = onClick)
-                .padding(vertical = 8.dp),
-        ) {
-            Icon(
-                Icons.Outlined.FolderOpen,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onChangeDestination)
+            .padding(vertical = 8.dp),
+    ) {
+        Icon(
+            Icons.Outlined.Folder,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.settings_camera_backup_rule_to, rule.sourcePath, destination),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.settings_camera_backup_destination),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Text(
-                    value,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
-        if (!ready) {
-            if (folders.loading) {
-                Text(
-                    stringResource(R.string.settings_folders_loading),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            folders.loadError?.let { error ->
-                Text(
-                    error.asText(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
+        IconButton(onClick = onRemove, enabled = enabled) {
+            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_remove))
         }
     }
+}
+
+/** Label of a rule's phone folder: the MediaStore bucket name when known, else the path. */
+private fun backupFolderLabel(rule: CameraBackupRule, available: List<MediaFolder>): String =
+    available.firstOrNull { it.relativePath == rule.sourcePath }?.label
+        ?.takeIf { it.isNotBlank() }
+        ?: rule.sourcePath.trim('/').substringAfterLast('/').ifBlank { rule.sourcePath }
+
+/** Picks a phone folder (MediaStore bucket) to add to the backup, showing its count. */
+@Composable
+private fun PhoneFolderPickerDialog(
+    folders: List<MediaFolder>,
+    loading: Boolean,
+    onSelect: (MediaFolder) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(stringResource(R.string.settings_add_folder))
+        },
+        text = {
+            Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                if (loading) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                } else if (folders.isEmpty()) {
+                    Text(
+                        stringResource(R.string.settings_camera_backup_no_folders),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                folders.forEach { folder ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(folder) }
+                            .padding(vertical = 8.dp),
+                    ) {
+                        Icon(Icons.Outlined.Folder, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(folder.label, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                folder.relativePath,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.settings_camera_backup_item_count, folder.count),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        },
+    )
 }
 
 /** Single-choice picker of the destination candidates; the first one is the default. */

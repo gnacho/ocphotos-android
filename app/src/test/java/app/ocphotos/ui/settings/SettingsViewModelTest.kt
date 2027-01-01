@@ -1,11 +1,15 @@
 package app.ocphotos.ui.settings
 
+import app.ocphotos.backup.MediaFolder
 import app.ocphotos.data.remote.dto.PhotoSettingsDto
 import app.ocphotos.data.session.Session
 import app.ocphotos.data.settings.AppSettings
+import app.ocphotos.data.settings.CameraBackupRule
+import app.ocphotos.data.settings.CameraBackupRulesJson
 import app.ocphotos.data.settings.CameraBackupStatus
 import app.ocphotos.data.settings.SettingsStore
 import app.ocphotos.data.settings.ThemeMode
+import app.ocphotos.testutil.FakeMediaStoreSource
 import app.ocphotos.testutil.FakePhotosApi
 import app.ocphotos.testutil.FakeSessionStore
 import app.ocphotos.testutil.buildRepository
@@ -42,8 +46,8 @@ private class FakeSettingsStore : SettingsStore {
     override suspend fun setCameraBackupIncludeExisting(includeExisting: Boolean) {
         state.value = state.value.copy(cameraBackupIncludeExisting = includeExisting)
     }
-    override suspend fun setCameraBackupFolder(folder: String) {
-        state.value = state.value.copy(cameraBackupFolder = folder)
+    override suspend fun setCameraBackupRules(rules: List<CameraBackupRule>) {
+        state.value = state.value.copy(cameraBackupRules = rules)
     }
     override suspend fun setCameraBackupStatus(status: CameraBackupStatus) {
         state.value = state.value.copy(cameraBackupStatus = status)
@@ -347,20 +351,89 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `camera backup destination persists through the store`() = runTest {
+    fun `backup rules add remove and change through the store`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val api = FakePhotosApi()
         val store = FakeSettingsStore()
         val vm = SettingsViewModel(store, buildRepository(api))
         advanceUntilIdle()
 
-        assertEquals("", store.state.value.cameraBackupFolder)
+        vm.addBackupRule("DCIM/Camera/")
+        advanceUntilIdle()
+        assertEquals(listOf("DCIM/Camera/"), store.state.value.cameraBackupRules.map { it.sourcePath })
+        assertTrue(store.state.value.cameraBackupRules[0].addedAt > 0)
 
-        vm.setCameraBackupFolder("Mi Nube/Fotos Móvil")
+        vm.addBackupRule("Pictures/Screenshots/", "Mi Nube/Fotos Móvil")
+        advanceUntilIdle()
+        assertEquals(
+            listOf("DCIM/Camera/", "Pictures/Screenshots/"),
+            store.state.value.cameraBackupRules.map { it.sourcePath },
+        )
+        assertEquals("Mi Nube/Fotos Móvil", store.state.value.cameraBackupRules[1].destination)
+
+        vm.changeBackupRuleDestination("DCIM/Camera/", "Fotos")
+        advanceUntilIdle()
+        assertEquals(
+            "Fotos",
+            store.state.value.cameraBackupRules.first { it.sourcePath == "DCIM/Camera/" }.destination,
+        )
+
+        vm.removeBackupRule("Pictures/Screenshots/")
+        advanceUntilIdle()
+        assertEquals(listOf("DCIM/Camera/"), store.state.value.cameraBackupRules.map { it.sourcePath })
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `adding a duplicate rule is ignored`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi()
+        val store = FakeSettingsStore()
+        val vm = SettingsViewModel(store, buildRepository(api))
         advanceUntilIdle()
 
-        assertEquals("Mi Nube/Fotos Móvil", store.state.value.cameraBackupFolder)
+        vm.addBackupRule("DCIM/Camera/")
+        vm.addBackupRule("DCIM/Camera")
+        advanceUntilIdle()
+        assertEquals(1, store.state.value.cameraBackupRules.size)
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `available backup folders are listed through the media store`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val api = FakePhotosApi()
+        val store = FakeSettingsStore()
+        val media = FakeMediaStoreSource(
+            folders = listOf(
+                MediaFolder("DCIM/Camera/", "Camera", 12),
+                MediaFolder("Pictures/Screenshots/", "Screenshots", 3),
+            )
+        )
+        val vm = SettingsViewModel(store, buildRepository(api), media, dispatcher)
+        advanceUntilIdle()
+
+        vm.loadBackupFolders()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("DCIM/Camera/", "Pictures/Screenshots/"),
+            vm.backupFolders.value.available.map { it.relativePath },
+        )
+        assertEquals(listOf(12, 3), vm.backupFolders.value.available.map { it.count })
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `rules JSON round-trips and tolerates bad data`() {
+        val rules = listOf(
+            CameraBackupRule("DCIM/Camera/", "", 1000),
+            CameraBackupRule("Pictures/Screenshots/", "Fotos/Screenshots", 2000),
+        )
+        assertEquals(rules, CameraBackupRulesJson.decode(CameraBackupRulesJson.encode(rules)))
+        assertEquals(emptyList<CameraBackupRule>(), CameraBackupRulesJson.decode(null))
+        assertEquals(emptyList<CameraBackupRule>(), CameraBackupRulesJson.decode("not json"))
     }
 
     @Test

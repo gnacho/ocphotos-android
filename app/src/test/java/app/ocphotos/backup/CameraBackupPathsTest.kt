@@ -2,29 +2,16 @@ package app.ocphotos.backup
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.util.Calendar
-import java.util.TimeZone
 
 class CameraBackupPathsTest {
 
-    // 2024-03-05 10:20:30 UTC, in millis.
-    private fun millis(year: Int, month: Int, day: Int): Long {
-        val cal = Calendar.getInstance().apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-            clear()
-            set(year, month - 1, day, 0, 0, 0)
-        }
-        return cal.timeInMillis
-    }
-
     @Test
-    fun `remote path is destination plus year and zero-padded month`() {
-        val path = CameraBackupPaths.remotePath(
-            destinationFolder = "Fotos/Camera",
-            epochMillis = millis(2024, 3, 5),
-            displayName = "IMG_001.jpg",
+    fun `remote path is flat destination plus name`() {
+        assertEquals(
+            "Fotos/Camera/IMG_001.jpg",
+            CameraBackupPaths.remotePath("Fotos/Camera", "IMG_001.jpg"),
         )
-        assertEquals("Fotos/Camera/2024/03/IMG_001.jpg", path)
+        assertEquals("IMG_001.jpg", CameraBackupPaths.remotePath("", "IMG_001.jpg"))
     }
 
     @Test
@@ -41,8 +28,17 @@ class CameraBackupPathsTest {
 
     @Test
     fun `path separators in the display name are neutralised`() {
-        val path = CameraBackupPaths.remotePath("Fotos/Camera", millis(2024, 3, 5), "../evil.jpg")
-        assertEquals("Fotos/Camera/2024/03/.._evil.jpg", path)
+        val path = CameraBackupPaths.remotePath("Fotos/Camera", "../evil.jpg")
+        assertEquals("Fotos/Camera/.._evil.jpg", path)
+    }
+
+    @Test
+    fun `source paths normalise to a trailing slash`() {
+        assertEquals("DCIM/Camera/", CameraBackupPaths.normaliseSource("DCIM/Camera"))
+        assertEquals("DCIM/Camera/", CameraBackupPaths.normaliseSource("DCIM/Camera/"))
+        assertEquals("DCIM/Camera/", CameraBackupPaths.normaliseSource("/DCIM/Camera/"))
+        assertEquals("", CameraBackupPaths.normaliseSource(""))
+        assertEquals("", CameraBackupPaths.normaliseSource("/"))
     }
 
     @Test
@@ -105,7 +101,7 @@ class CameraBackupPathsTest {
     @Test
     fun `choosing the whole space resolves to the space root`() {
         assertEquals("", CameraBackupPaths.destinationFolder(listOf("/"), "/"))
-        assertEquals("2024/03/IMG_001.jpg", CameraBackupPaths.remotePath("", millis(2024, 3, 5), "IMG_001.jpg"))
+        assertEquals("IMG_001.jpg", CameraBackupPaths.remotePath("", "IMG_001.jpg"))
     }
 
     @Test

@@ -2,6 +2,7 @@ package app.ocphotos.testutil
 
 import app.ocphotos.backup.DavClient
 import app.ocphotos.backup.DavException
+import app.ocphotos.backup.MediaFolder
 import app.ocphotos.backup.MediaItem
 import app.ocphotos.backup.MediaStoreSource
 import app.ocphotos.data.local.AlbumDao
@@ -363,10 +364,15 @@ class FakeDavClient : DavClient {
     }
 }
 
-class FakeMediaStoreSource(var items: List<MediaItem> = emptyList()) : MediaStoreSource {
+class FakeMediaStoreSource(
+    var items: List<MediaItem> = emptyList(),
+    var folders: List<MediaFolder> = emptyList(),
+) : MediaStoreSource {
     val opened = mutableListOf<Long>()
 
     override fun query(): List<MediaItem> = items
+
+    override fun folders(): List<MediaFolder> = folders
 
     override fun open(item: MediaItem): InputStream {
         opened += item.id
@@ -382,6 +388,7 @@ fun mediaItem(
     dateModified: Long = 1000,
     dateTaken: Long = 0,
     mimeType: String = "image/jpeg",
+    relativePath: String = "DCIM/Camera/",
 ): MediaItem = MediaItem(
     id = id,
     displayName = displayName,
@@ -391,4 +398,5 @@ fun mediaItem(
     dateTaken = dateTaken,
     mimeType = mimeType,
     contentUri = "content://media/external/images/media/$id",
+    relativePath = relativePath,
 )
