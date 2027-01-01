@@ -125,7 +125,10 @@
     <string name="settings_camera_backup_no_folders">No phone folders found.</string>
     <string name="settings_camera_backup_destination_automatic">Automatic</string>
     <string name="settings_camera_backup_choose_destination">Choose destination folder</string>
-    <string name="settings_camera_backup_default">Default</string>
+    <string name="settings_camera_backup_use_automatic">Automatic: %1$s</string>
+    <string name="settings_camera_backup_not_indexed">Outside the photo folders: backups saved here will not show in the app.</string>
+    <string name="settings_camera_backup_new_folder">New folder here</string>
+    <string name="settings_camera_backup_create_and_use">Create and use</string>
     <string name="settings_camera_backup_last_backup">Last backup: %1$s</string>
     <string name="settings_camera_backup_never">Never backed up</string>
     <string name="settings_camera_backup_pending">Pending: %1$d</string>

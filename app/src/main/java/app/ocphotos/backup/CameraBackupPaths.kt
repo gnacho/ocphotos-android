@@ -23,42 +23,52 @@ object CameraBackupPaths {
     }
 
     /**
-     * Destination choices for the picker, in order: the automatic default first, then
-     * every effective root as-is. Whole-space roots ("" or "/") are shown as "/".
-     * Deduplicated, keeping order.
+     * Resolves the destination folder from a persisted choice: any folder of the
+     * personal space the user picked is kept as-is (without leading/trailing slashes;
+     * "/" is the space root). A blank choice, or one with dot segments or backslashes,
+     * falls back to the automatic default.
      */
-    fun candidates(roots: List<String>): List<String> {
-        val out = mutableListOf<String>()
-        fun add(value: String) { if (value !in out) out += value }
-        add(defaultDestination(roots))
-        for (root in roots) add(if (isWholeSpace(root)) "/" else normalise(root))
-        return out
+    fun destinationFolder(roots: List<String>, chosen: String): String {
+        if (chosen.isNotBlank() && isSafeFolder(chosen)) return normalise(chosen)
+        return defaultDestination(roots)
+    }
+
+    private fun isSafeFolder(path: String): Boolean {
+        if (path.contains('\\') || path.contains('\u0000')) return false
+        return normalise(path).split('/').none { it == ".." || it == "." }
     }
 
     /**
-     * Resolves the destination folder from a persisted choice and the effective roots.
-     * A non-blank choice is kept when it is a candidate or lies inside an effective root
-     * (the root itself or a subpath, compared without leading/trailing slashes). Anything
-     * else falls back to the automatic default, so uploads never land in a folder ocapps
-     * no longer indexes after the user removed that root.
+     * True when ocapps indexes [folder]: it is an effective root or lies inside one, and
+     * is not (inside) an ignored folder. Uploads elsewhere are stored but do not show in
+     * the app, so the picker warns about them.
      */
-    fun destinationFolder(roots: List<String>, chosen: String): String {
-        if (chosen.isNotBlank()) {
-            val folder = normalise(chosen)
-            // A dot segment could climb out of the indexed roots: never trust it.
-            if (folder.split('/').any { it == ".." || it == "." }) return defaultDestination(roots)
-            val isCandidate = folder in candidates(roots).map(::normalise)
-            val inside = roots.any { root ->
-                if (isWholeSpace(root)) {
-                    folder.isNotEmpty()
-                } else {
-                    val r = normalise(root)
-                    folder == r || folder.startsWith("$r/")
-                }
-            }
-            if (isCandidate || inside) return folder
+    fun isIndexed(roots: List<String>, ignored: List<String>, folder: String): Boolean {
+        val f = normalise(folder)
+        fun under(base: String) = f == base || f.startsWith("$base/")
+        val inside = roots.any { root -> isWholeSpace(root) || under(normalise(root)) }
+        val skipped = ignored.any { ig -> !isWholeSpace(ig) && under(normalise(ig)) }
+        return inside && !skipped
+    }
+
+    /** Where the destination browser opens: the root holding [destination], else the first root. */
+    fun browseStart(roots: List<String>, destination: String): String {
+        val d = normalise(destination)
+        val holding = roots.firstOrNull { root ->
+            val r = normalise(root)
+            !isWholeSpace(root) && d.isNotEmpty() && (d == r || d.startsWith("$r/"))
         }
-        return defaultDestination(roots)
+        return normalise(holding ?: roots.firstOrNull() ?: "")
+    }
+
+    /** [parent]/[name] for a folder to create, or null when [name] is not one plain segment. */
+    fun childFolder(parent: String, name: String): String? {
+        val n = name.trim()
+        if (n.isEmpty() || n == "." || n == ".." || n.any { it == '/' || it == '\\' || it == '\u0000' }) {
+            return null
+        }
+        val p = normalise(parent)
+        return if (p.isEmpty()) n else "$p/$n"
     }
 
     /**

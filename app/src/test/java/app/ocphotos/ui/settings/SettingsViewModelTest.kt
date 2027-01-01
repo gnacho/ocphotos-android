@@ -437,22 +437,76 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `camera backup destination candidates come from the effective roots`() = runTest {
+    fun `the backup destination is browsed on the server like the photo folders`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        // Same shape as the live /api/settings and /api/settings/folders answers.
         val api = FakePhotosApi().apply {
             photoSettingsResult = PhotoSettingsDto(
                 scanRoots = listOf("Fotos", "Mi Nube/Fotos Móvil"),
                 effectiveScanRoots = listOf("Fotos", "Mi Nube/Fotos Móvil"),
                 defaultScanRoot = "Fotos",
+                ignoredFolders = listOf("Fotos/Capturas de pantalla"),
             )
+            folderListings[""] = listOf("Fotos", "Mi Nube", "SubidaInstantánea")
+            folderListings["Fotos"] = listOf("Fotos/2024", "Fotos/Capturas de pantalla")
+            folderListings["Fotos/2024"] = emptyList()
         }
         val vm = vm(api)
         advanceUntilIdle()
 
-        assertEquals(
-            listOf("Fotos/Camera", "Fotos", "Mi Nube/Fotos Móvil"),
-            vm.folders.value.backupCandidates,
-        )
+        vm.openBackupDestinationBrowse("DCIM/Camera/", "")
+        advanceUntilIdle()
+        var browse = vm.folders.value.browse!!
+        assertEquals("Fotos", browse.path)
+        assertEquals("DCIM/Camera/", browse.backupSource)
+        assertEquals(listOf("Fotos/2024", "Fotos/Capturas de pantalla"), browse.folders)
+        assertTrue(vm.folders.value.isIndexedBackupDestination(browse.path))
+
+        vm.browseInto("Fotos/2024")
+        advanceUntilIdle()
+        browse = vm.folders.value.browse!!
+        assertEquals("DCIM/Camera/", browse.backupSource)
+        assertTrue(vm.folders.value.isIndexedBackupDestination(browse.path))
+
+        vm.browseUp()
+        vm.browseUp()
+        advanceUntilIdle()
+        browse = vm.folders.value.browse!!
+        assertEquals("", browse.path)
+        assertEquals("DCIM/Camera/", browse.backupSource)
+        assertEquals(listOf("Fotos", "Mi Nube", "SubidaInstantánea"), browse.folders)
+        assertFalse(vm.folders.value.isIndexedBackupDestination(""))
+        assertFalse(vm.folders.value.isIndexedBackupDestination("SubidaInstantánea"))
+        assertFalse(vm.folders.value.isIndexedBackupDestination("Fotos/Capturas de pantalla"))
+        assertEquals("Fotos/Camera", vm.folders.value.automaticBackupDestination)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `the destination browser reloads the photo folders when they never loaded`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        // Reproduces the report: Settings opened before the session was bound, so the
+        // first load found no client, ended without error and left the roots empty.
+        val api = FakePhotosApi().apply {
+            photoSettingsResult = PhotoSettingsDto(
+                effectiveScanRoots = listOf("Fotos"),
+                defaultScanRoot = "Fotos",
+            )
+            folderListings["Fotos"] = listOf("Fotos/2024")
+        }
+        val repo = buildRepository(api)
+        repo.bind(null)
+        val vm = SettingsViewModel(FakeSettingsStore(), repo)
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), vm.folders.value.effectiveRoots)
+        repo.bind(Session("https://test.example.com", "nacho", "token"))
+
+        vm.openBackupDestinationBrowse("DCIM/Camera/", "")
+        advanceUntilIdle()
+
+        assertEquals(listOf("Fotos"), vm.folders.value.effectiveRoots)
+        assertEquals("Fotos", vm.folders.value.browse?.path)
+        assertEquals(listOf("Fotos/2024"), vm.folders.value.browse?.folders)
         Dispatchers.resetMain()
     }
 }

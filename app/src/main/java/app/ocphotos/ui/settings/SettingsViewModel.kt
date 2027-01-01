@@ -44,6 +44,8 @@ data class BrowseState(
     val error: UiError? = null,
     /** True when the picker was opened for the ignore list. */
     val forIgnored: Boolean = false,
+    /** Phone folder whose camera backup destination is being chosen, if any (#85). */
+    val backupSource: String? = null,
 )
 
 data class FoldersUiState(
@@ -79,8 +81,13 @@ data class FoldersUiState(
     val validationRoots: List<String>
         get() = roots.ifEmpty { effectiveRoots.ifEmpty { listOf(defaultRoot) } }
 
-    /** Destination folder choices for the camera backup, derived from the effective roots. */
-    val backupCandidates: List<String> get() = CameraBackupPaths.candidates(effectiveRoots)
+    /** Where camera backup uploads go when a rule has no destination of its own. */
+    val automaticBackupDestination: String
+        get() = CameraBackupPaths.defaultDestination(effectiveRoots)
+
+    /** False when uploads to [folder] would not show in the app (outside the scanned folders). */
+    fun isIndexedBackupDestination(folder: String): Boolean =
+        CameraBackupPaths.isIndexed(effectiveRoots, savedIgnored, folder)
 }
 
 /** Phone folders available to back up (the "Add folder" picker), with their counts. */
@@ -412,23 +419,72 @@ class SettingsViewModel(
         loadBrowse("", forIgnored)
     }
 
+    /**
+     * Opens the folder browser to choose where [sourcePath] is backed up (#85), at the
+     * scanned folder holding [destination]. If the scanned folders never loaded (the
+     * screen was built before the session was bound) they are fetched first, so the
+     * browser and the automatic default do not start from an empty list.
+     */
+    fun openBackupDestinationBrowse(sourcePath: String, destination: String) {
+        val repo = repository ?: return
+        _folders.update {
+            it.copy(browse = BrowseState(path = "", loading = true, backupSource = sourcePath))
+        }
+        viewModelScope.launch {
+            if (_folders.value.effectiveRoots.isEmpty()) {
+                try {
+                    val s = repo.photoSettings()
+                    val effective = s.effectiveScanRoots.ifEmpty { listOf(s.defaultScanRoot) }
+                    _folders.update {
+                        it.copy(
+                            loading = false,
+                            loadError = null,
+                            roots = if (it.changed) it.roots else s.scanRoots,
+                            ignored = if (it.changed) it.ignored else s.ignoredFolders,
+                            savedRoots = s.scanRoots,
+                            savedIgnored = s.ignoredFolders,
+                            savedLegacyRoot = s.scanRoot,
+                            effectiveRoots = effective,
+                            defaultRoot = s.defaultScanRoot,
+                            lastScanAt = s.lastScanAt,
+                        )
+                    }
+                } catch (e: Throwable) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    // Browsing still works from the space root; the listing shows any error.
+                }
+            }
+            if (_folders.value.browse?.backupSource != sourcePath) return@launch
+            val start = CameraBackupPaths.browseStart(_folders.value.effectiveRoots, destination)
+            loadBrowse(start, forIgnored = false, backupSource = sourcePath)
+        }
+    }
+
     fun browseInto(path: String) {
-        loadBrowse(path, _folders.value.browse?.forIgnored ?: false)
+        val browse = _folders.value.browse
+        loadBrowse(path, browse?.forIgnored ?: false, browse?.backupSource)
     }
 
     fun browseUp() {
         val browse = _folders.value.browse ?: return
-        loadBrowse(browse.path.substringBeforeLast('/', ""), browse.forIgnored)
+        loadBrowse(browse.path.substringBeforeLast('/', ""), browse.forIgnored, browse.backupSource)
     }
 
     fun closeBrowse() {
         _folders.update { it.copy(browse = null) }
     }
 
-    private fun loadBrowse(path: String, forIgnored: Boolean) {
+    private fun loadBrowse(path: String, forIgnored: Boolean, backupSource: String? = null) {
         val repo = repository ?: return
         _folders.update {
-            it.copy(browse = BrowseState(path = path, loading = true, forIgnored = forIgnored))
+            it.copy(
+                browse = BrowseState(
+                    path = path,
+                    loading = true,
+                    forIgnored = forIgnored,
+                    backupSource = backupSource,
+                )
+            )
         }
         viewModelScope.launch {
             try {
@@ -442,6 +498,7 @@ class SettingsViewModel(
                             loading = false,
                             folders = folders,
                             forIgnored = forIgnored,
+                            backupSource = backupSource,
                         )
                     )
                 }
@@ -454,6 +511,7 @@ class SettingsViewModel(
                             loading = false,
                             error = friendlyError(e),
                             forIgnored = forIgnored,
+                            backupSource = backupSource,
                         )
                     )
                 }

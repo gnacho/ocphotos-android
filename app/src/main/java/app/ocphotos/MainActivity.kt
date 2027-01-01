@@ -552,6 +552,7 @@ class MainActivity : ComponentActivity() {
                             onRemoveBackupRule = settingsViewModel::removeBackupRule,
                             onChangeBackupRuleDestination = settingsViewModel::changeBackupRuleDestination,
                             onLoadBackupFolders = settingsViewModel::loadBackupFolders,
+                            onOpenBackupDestination = settingsViewModel::openBackupDestinationBrowse,
                         )
                     }
                     composable(

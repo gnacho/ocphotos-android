@@ -1,6 +1,8 @@
 package app.ocphotos.backup
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CameraBackupPathsTest {
@@ -84,10 +86,11 @@ class CameraBackupPathsTest {
     }
 
     @Test
-    fun `a stale choice outside the roots falls back to the default`() {
+    fun `a chosen folder outside the roots is kept`() {
+        assertEquals("Vieja", CameraBackupPaths.destinationFolder(listOf("Fotos"), "Vieja"))
         assertEquals(
-            "Fotos/Camera",
-            CameraBackupPaths.destinationFolder(listOf("Fotos"), "Vieja"),
+            "SubidaInstantánea/Móvil",
+            CameraBackupPaths.destinationFolder(listOf("Fotos"), "/SubidaInstantánea/Móvil/"),
         )
     }
 
@@ -105,20 +108,41 @@ class CameraBackupPathsTest {
     }
 
     @Test
-    fun `candidates put the default first then every root deduplicated`() {
-        assertEquals(
-            listOf("Fotos/Camera", "Fotos", "Mi Nube/Fotos Móvil"),
-            CameraBackupPaths.candidates(listOf("Fotos", "Mi Nube/Fotos Móvil")),
-        )
-        assertEquals(listOf("Camera", "/"), CameraBackupPaths.candidates(listOf("/")))
-        assertEquals(listOf("Camera", "/"), CameraBackupPaths.candidates(listOf("")))
+    fun `only folders inside a root and not ignored are indexed`() {
+        val roots = listOf("Fotos", "Mi Nube/Fotos Móvil")
+        val ignored = listOf("Fotos/Capturas de pantalla")
+        fun indexed(folder: String) = CameraBackupPaths.isIndexed(roots, ignored, folder)
+        assertTrue(indexed("Fotos"))
+        assertTrue(indexed("Fotos/2024/Viaje"))
+        assertTrue(indexed("/Mi Nube/Fotos Móvil/Cámara/"))
+        assertFalse(indexed(""))
+        assertFalse(indexed("Mi Nube"))
+        assertFalse(indexed("FotosViejas"))
+        assertFalse(indexed("Fotos/Capturas de pantalla"))
+        assertFalse(indexed("Fotos/Capturas de pantalla/2024"))
+        assertTrue(CameraBackupPaths.isIndexed(listOf("/"), emptyList(), ""))
+        assertTrue(CameraBackupPaths.isIndexed(listOf(""), emptyList(), "Zbox"))
+        assertFalse(CameraBackupPaths.isIndexed(emptyList(), emptyList(), "Fotos"))
     }
 
     @Test
-    fun `candidates deduplicate a root equal to the default`() {
-        assertEquals(
-            listOf("Fotos/Camera", "Fotos"),
-            CameraBackupPaths.candidates(listOf("Fotos", "Fotos/Camera")),
-        )
+    fun `a new folder name is appended to the browsed folder`() {
+        assertEquals("Fotos/Móvil", CameraBackupPaths.childFolder("Fotos", " Móvil "))
+        assertEquals("Móvil", CameraBackupPaths.childFolder("", "Móvil"))
+        assertEquals(null, CameraBackupPaths.childFolder("Fotos", ""))
+        assertEquals(null, CameraBackupPaths.childFolder("Fotos", "a/b"))
+        assertEquals(null, CameraBackupPaths.childFolder("Fotos", "a\\b"))
+        assertEquals(null, CameraBackupPaths.childFolder("Fotos", ".."))
+        assertEquals(null, CameraBackupPaths.childFolder("Fotos", "."))
+    }
+
+    @Test
+    fun `the destination browser starts at the root holding the current destination`() {
+        val roots = listOf("Fotos", "Mi Nube/Fotos Móvil")
+        assertEquals("Fotos", CameraBackupPaths.browseStart(roots, ""))
+        assertEquals("Mi Nube/Fotos Móvil", CameraBackupPaths.browseStart(roots, "Mi Nube/Fotos Móvil/Cámara"))
+        assertEquals("Fotos", CameraBackupPaths.browseStart(roots, "Zbox"))
+        assertEquals("", CameraBackupPaths.browseStart(listOf("/"), "Camera"))
+        assertEquals("", CameraBackupPaths.browseStart(emptyList(), ""))
     }
 }

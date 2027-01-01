@@ -7,7 +7,7 @@ From 0.2.19 on, CI refuses a build whose version has no entry here.
 
 ## Unreleased
 
-- Opt-in "Camera backup" uploads new phone photos and videos to the OpenCloud personal space over WebDAV, with per-folder rules (choose which phone folders are backed up and the destination for each), plus Wi-Fi only, only while charging and include existing options (#85).
+- Opt-in "Camera backup" uploads new phone photos and videos to the OpenCloud personal space over WebDAV, with per-folder rules (choose which phone folders are backed up and, for each, browse the personal space to pick any destination folder or name a new one), plus Wi-Fi only, only while charging and include existing options (#85).
 - The "On this day" cards on the Summary are near-square (5:4) and at most 400dp wide, so an unfolded foldable or tablet shows several side by side instead of one wide banner (#108).
 - The app opens on a Summary screen led by a large, swipeable "On this day" carousel (one page per year, tap to open the photo) with shortcuts to every section below it (#100).
 - The sign-in form no longer autocorrects the username or app password, accepts a server address without `https://` or with stray spaces, and says "Invalid server URL" instead of a generic error (#93).

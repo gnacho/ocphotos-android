@@ -123,7 +123,10 @@
     <string name="settings_camera_backup_no_folders">No se han encontrado carpetas en el móvil.</string>
     <string name="settings_camera_backup_destination_automatic">Automática</string>
     <string name="settings_camera_backup_choose_destination">Elegir carpeta de destino</string>
-    <string name="settings_camera_backup_default">Predeterminada</string>
+    <string name="settings_camera_backup_use_automatic">Automática: %1$s</string>
+    <string name="settings_camera_backup_not_indexed">Fuera de las carpetas de fotos: lo que se guarde aquí no se verá en la app.</string>
+    <string name="settings_camera_backup_new_folder">Nueva carpeta aquí</string>
+    <string name="settings_camera_backup_create_and_use">Crear y usar</string>
     <string name="settings_camera_backup_last_backup">Última copia: %1$s</string>
     <string name="settings_camera_backup_never">Aún no se ha hecho ninguna copia</string>
     <string name="settings_camera_backup_pending">Pendientes: %1$d</string>
