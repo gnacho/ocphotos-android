@@ -33,6 +33,8 @@ class ApkUpdateInstaller(
     private val downloadBases: List<String> = DOWNLOAD_BASES,
 ) : UpdateInstaller {
 
+    override val installFailures: Flow<UpdateInstallFailure> = UpdateInstallEvents.failures
+
     override fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
 
     override fun openInstallSettings() {
@@ -104,7 +106,7 @@ class ApkUpdateInstaller(
 
     override fun install(version: String) {
         val file = File(File(context.cacheDir, DIRECTORY), apkName(version))
-        if (!file.exists()) return
+        if (!file.exists()) throw IOException("The downloaded APK is gone")
         // A PackageInstaller session instead of ACTION_VIEW: the latter opens the
         // Google Package Installer and its Play Protect "analyse this app?" prompt
         // on every update (#80). The session still shows the system confirmation,
@@ -166,12 +168,17 @@ class ApkUpdateInstaller(
 /**
  * Receives the PackageInstaller session status. STATUS_PENDING_USER_ACTION carries the intent of
  * the system confirmation screen, which has to be started from an activity context with
- * NEW_TASK; afterwards the installer reports success or failure here.
+ * NEW_TASK; afterwards the installer reports success or failure here. A failure (another
+ * signing key, a cancelled prompt...) is passed on to the update screen (#118).
  */
 class UpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) return
+        if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+            installFailureOf(status, message)?.let(UpdateInstallEvents::report)
+            return
+        }
         val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
             ?: return
         runCatching {

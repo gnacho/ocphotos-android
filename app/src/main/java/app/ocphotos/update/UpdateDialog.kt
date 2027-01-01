@@ -82,6 +82,30 @@ fun UpdateDialog(
                         )
                     }
                 }
+                val failure = state.installFailure
+                if (failure != null && !downloading) {
+                    // A cancelled prompt is not an error: it is said plainly, and Install is
+                    // there to try again.
+                    val color = if (failure.kind == InstallFailureKind.ABORTED) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    }
+                    Text(
+                        text = stringResource(failure.kind.messageRes()),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = color,
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                    if (failure.detail != null && failure.kind != InstallFailureKind.ABORTED) {
+                        Text(
+                            text = stringResource(R.string.update_install_detail, failure.detail),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
                 // Skipping lives here, not among the buttons: three buttons in a row do not fit
                 // the dialog, and stacking them pushes the last one out of it.
                 if (!downloading) {
@@ -100,8 +124,12 @@ fun UpdateDialog(
                 downloading -> TextButton(onClick = onCancelDownload) {
                     Text(stringResource(R.string.update_cancel))
                 }
-                ready -> TextButton(onClick = onInstall) {
-                    Text(stringResource(R.string.update_install))
+                ready -> TextButton(onClick = onInstall, enabled = !state.installing) {
+                    Text(
+                        stringResource(
+                            if (state.installing) R.string.update_installing else R.string.update_install,
+                        ),
+                    )
                 }
                 installable -> TextButton(onClick = onDownload) {
                     Text(stringResource(R.string.update_download_install))

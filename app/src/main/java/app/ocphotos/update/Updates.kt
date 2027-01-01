@@ -87,8 +87,14 @@ interface UpdateInstaller {
      */
     fun download(release: AppRelease): Flow<UpdateDownloadProgress>
 
-    /** Opens the system installer for the APK of [version] that [download] kept. */
+    /**
+     * Opens the system installer for the APK of [version] that [download] kept. Throws when the
+     * install cannot be started; a refusal of the system arrives later on [installFailures].
+     */
     fun install(version: String)
+
+    /** The installs the system refused or the user cancelled, as they are reported. */
+    val installFailures: Flow<UpdateInstallFailure>
 
     /** The APK [download] kept, or null when there is none. */
     fun downloaded(): DownloadedUpdate?
