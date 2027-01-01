@@ -22,20 +22,10 @@ class SyncEngine(
     }
 
     suspend fun fullSync(limit: Int = 500): Int {
-        val all = mutableListOf<AssetEntity>()
-        var beforeTaken: Long? = null
-        var beforeId: Long? = null
-
-        while (true) {
-            val resp = api.assets(beforeTaken = beforeTaken, beforeId = beforeId, limit = limit)
-            val batch = resp.assets.map { it.toEntity() }
-            if (batch.isEmpty()) break
-            all += batch
-            val last = batch.last()
-            beforeTaken = last.takenAt
-            beforeId = last.id
-            if (batch.size < limit) break
-        }
+        // A page never mixes archived assets with the rest, so each kind is walked apart.
+        // Without the archived ones, the reconciliation below deleted them from the mirror.
+        val active = allPages(limit, archived = null)
+        val all = active + allPages(limit, archived = 1)
 
         // Empty-index guard: deleting the difference against an empty remote index
         // would wipe the local mirror.
@@ -50,10 +40,28 @@ class SyncEngine(
                 .chunked(DELETE_CHUNK)
                 .forEach { assetDao.deleteByIds(it) }
         }
-        return all.size
+        return active.size
+    }
+
+    private suspend fun allPages(limit: Int, archived: Int?): List<AssetEntity> {
+        val all = mutableListOf<AssetEntity>()
+        var beforeTaken: Long? = null
+        var beforeId: Long? = null
+
+        while (true) {
+            val resp = api.assets(beforeTaken = beforeTaken, beforeId = beforeId, limit = limit, archived = archived)
+            val batch = resp.assets.map { it.toEntity() }
+            if (batch.isEmpty()) break
+            all += batch
+            val last = batch.last()
+            beforeTaken = last.takenAt
+            beforeId = last.id
+            if (batch.size < limit) break
+        }
+        return all
     }
 
     suspend fun refreshAlbums() {
-        albumDao.upsertAll(api.albums().albums.map { it.toEntity() })
+        albumDao.replaceAll(api.albums().albums.map { it.toEntity() })
     }
 }

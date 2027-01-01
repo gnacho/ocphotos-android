@@ -169,7 +169,8 @@ class FakePhotosApi : PhotosApi {
         onAssets()
         failAssetsWithStatus?.let { throw httpError(it) }
         if (failAssets) throw RuntimeException("boom")
-        var result = all.toList()
+        // Like the server, a page holds either the archived assets or the rest, never both.
+        var result = all.filter { it.archived == (archived == 1) }
         if (beforeTaken != null && beforeId != null) {
             result = result.filter {
                 it.takenAt < beforeTaken || (it.takenAt == beforeTaken && it.id < beforeId)
