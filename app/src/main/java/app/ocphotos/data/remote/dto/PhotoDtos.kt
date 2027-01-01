@@ -66,12 +66,19 @@ data class AssetTagsResponse(val tags: List<String> = emptyList())
 
 @Serializable
 data class PlaceDto(
+    // Rounded coordinates: the key the server takes back in places/assets.
     val lat: Double,
     val lon: Double,
     val count: Int = 0,
     val coverId: Long = 0,
     val name: String? = null,
-)
+    // Mean position of the photos of the place (ocapps#218); older servers omit it.
+    val centerLat: Double? = null,
+    val centerLon: Double? = null,
+) {
+    val drawLat: Double get() = centerLat ?: lat
+    val drawLon: Double get() = centerLon ?: lon
+}
 
 @Serializable
 data class PlacesResponse(val places: List<PlaceDto> = emptyList())
