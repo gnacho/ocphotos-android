@@ -213,40 +213,12 @@
 
     <!-- Summary (#100) -->
     <string name="nav_summary">Summary</string>
-    <string name="summary_library">Your library</string>
     <string name="summary_sections">Go to</string>
-    <string name="summary_no_figures">Could not load the library figures</string>
-    <string name="summary_empty">Your library is empty for now. Add photos to the scanned folders and sync.</string>
-    <string name="summary_offline">Offline. Showing the last known figures.</string>
-    <string name="summary_offline_since">Offline. Showing the figures from %1$s.</string>
     <string name="summary_see_all">See all</string>
-    <string name="summary_last_sync">Last synced %1$s</string>
-    <string name="summary_synced_just_now">Synced just now</string>
-    <string name="summary_never_synced">Not synced yet</string>
-    <string name="summary_sync_now">Sync now</string>
-    <string name="summary_syncing">Syncing</string>
-    <plurals name="summary_photos">
-        <item quantity="one">Photo</item>
-        <item quantity="other">Photos</item>
-    </plurals>
-    <plurals name="summary_videos">
-        <item quantity="one">Video</item>
-        <item quantity="other">Videos</item>
-    </plurals>
-    <plurals name="summary_favorites">
-        <item quantity="one">Favorite</item>
-        <item quantity="other">Favorites</item>
-    </plurals>
-    <plurals name="summary_geotagged">
-        <item quantity="one">With location</item>
-        <item quantity="other">With location</item>
-    </plurals>
-    <plurals name="summary_albums">
-        <item quantity="one">Album</item>
-        <item quantity="other">Albums</item>
-    </plurals>
-    <plurals name="summary_tags">
-        <item quantity="one">Tag</item>
-        <item quantity="other">Tags</item>
+    <string name="summary_this_year">This year</string>
+    <string name="summary_open_memory">open the photo</string>
+    <plurals name="summary_years_ago">
+        <item quantity="one">%1$d year ago</item>
+        <item quantity="other">%1$d years ago</item>
     </plurals>
 </resources>

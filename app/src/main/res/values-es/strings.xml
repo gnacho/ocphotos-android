@@ -211,46 +211,13 @@
 
     <!-- Resumen (#100) -->
     <string name="nav_summary">Resumen</string>
-    <string name="summary_library">Tu biblioteca</string>
     <string name="summary_sections">Ir a</string>
-    <string name="summary_no_figures">No se han podido cargar las cifras de la biblioteca</string>
-    <string name="summary_empty">Tu biblioteca está vacía por ahora. Añade fotos a las carpetas escaneadas y sincroniza.</string>
-    <string name="summary_offline">Sin conexión. Se muestran las últimas cifras conocidas.</string>
-    <string name="summary_offline_since">Sin conexión. Se muestran las cifras del %1$s.</string>
     <string name="summary_see_all">Ver todo</string>
-    <string name="summary_last_sync">Última sincronización: %1$s</string>
-    <string name="summary_synced_just_now">Sincronizado hace un momento</string>
-    <string name="summary_never_synced">Aún no se ha sincronizado</string>
-    <string name="summary_sync_now">Sincronizar</string>
-    <string name="summary_syncing">Sincronizando</string>
-    <plurals name="summary_photos">
-        <item quantity="one">Foto</item>
-        <item quantity="many">Fotos</item>
-        <item quantity="other">Fotos</item>
-    </plurals>
-    <plurals name="summary_videos">
-        <item quantity="one">Vídeo</item>
-        <item quantity="many">Vídeos</item>
-        <item quantity="other">Vídeos</item>
-    </plurals>
-    <plurals name="summary_favorites">
-        <item quantity="one">Favorito</item>
-        <item quantity="many">Favoritos</item>
-        <item quantity="other">Favoritos</item>
-    </plurals>
-    <plurals name="summary_geotagged">
-        <item quantity="one">Con ubicación</item>
-        <item quantity="many">Con ubicación</item>
-        <item quantity="other">Con ubicación</item>
-    </plurals>
-    <plurals name="summary_albums">
-        <item quantity="one">Álbum</item>
-        <item quantity="many">Álbumes</item>
-        <item quantity="other">Álbumes</item>
-    </plurals>
-    <plurals name="summary_tags">
-        <item quantity="one">Etiqueta</item>
-        <item quantity="many">Etiquetas</item>
-        <item quantity="other">Etiquetas</item>
+    <string name="summary_this_year">Este año</string>
+    <string name="summary_open_memory">abrir la foto</string>
+    <plurals name="summary_years_ago">
+        <item quantity="one">Hace %1$d año</item>
+        <item quantity="many">Hace %1$d años</item>
+        <item quantity="other">Hace %1$d años</item>
     </plurals>
 </resources>

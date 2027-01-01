@@ -23,13 +23,9 @@ import app.ocphotos.data.remote.dto.StatsResponse
 import app.ocphotos.data.remote.dto.TagDto
 import app.ocphotos.data.session.Session
 import app.ocphotos.data.session.SessionStore
-import app.ocphotos.data.summary.CachedSummary
-import app.ocphotos.data.summary.InMemorySummaryStore
-import app.ocphotos.data.summary.SummaryStore
 import app.ocphotos.sync.SyncEngine
 import app.ocphotos.util.isUnauthorized
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,8 +44,6 @@ class PhotosRepository(
     private val httpClient: OkHttpClient,
     private val onCredentialsChange: (Credentials?) -> Unit,
     private val onLogout: () -> Unit = {},
-    private val summaryStore: SummaryStore = InMemorySummaryStore(),
-    private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
 ) {
     val session: Flow<Session?> = sessionStore.session
 
@@ -90,7 +84,6 @@ class PhotosRepository(
         bind(null)
         assetDao.clear()
         albumDao.clear()
-        summaryStore.clear()
         onLogout()
     }
 
@@ -129,7 +122,6 @@ class PhotosRepository(
             albumDao.clear()
         }
         SyncEngine(requireApi(), assetDao, albumDao).fullSync().also {
-            summaryStore.markSynced(nowSeconds())
             _syncGeneration.value++
             _unauthorized.value = false
         }
@@ -146,16 +138,6 @@ class PhotosRepository(
 
     // ---- Stats ----
     suspend fun stats(): StatsResponse = requireApi().stats()
-
-    // ---- Summary: last known figures, readable offline (#100) ----
-    val summaryCache: Flow<CachedSummary> = summaryStore.summary
-    val albumCount: Flow<Int> = albumsFlow.map { it.size }
-
-    suspend fun refreshStats(): StatsResponse =
-        stats().also { summaryStore.saveStats(it, nowSeconds()) }
-
-    suspend fun refreshTagCount(): Int =
-        tags().size.also { summaryStore.saveTagCount(it) }
 
     // ---- Mutations ----
     suspend fun setFavorite(id: Long, value: Boolean) {

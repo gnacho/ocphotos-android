@@ -7,7 +7,7 @@ From 0.2.19 on, CI refuses a build whose version has no entry here.
 
 ## Unreleased
 
-- The app opens on a Summary screen with the library figures, an "On this day" strip, shortcuts to every section and the last sync, and keeps the last known figures offline (#100).
+- The app opens on a Summary screen led by a large, swipeable "On this day" carousel (one page per year, tap to open the photo) with shortcuts to every section below it (#100).
 
 ## 0.2.27 (2026-12-30)
 

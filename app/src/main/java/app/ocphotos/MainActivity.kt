@@ -363,8 +363,7 @@ class MainActivity : ComponentActivity() {
                             tiles = summaryTiles,
                             onOpenSection = { navController.navigateToSection(it) },
                             onOpenAsset = { navController.navigate("viewer/$it") },
-                            onRetry = vm::refresh,
-                            onSync = vm::sync,
+                            onRetry = vm::load,
                         )
                     }
                     composable("timeline") {

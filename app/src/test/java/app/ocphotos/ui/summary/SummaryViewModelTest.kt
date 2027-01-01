@@ -1,23 +1,15 @@
 package app.ocphotos.ui.summary
 
 import app.ocphotos.R
-import app.ocphotos.data.remote.dto.StatsResponse
-import app.ocphotos.data.repo.PhotosRepository
-import app.ocphotos.data.session.Session
-import app.ocphotos.data.summary.InMemorySummaryStore
-import app.ocphotos.testutil.FakeAlbumDao
-import app.ocphotos.testutil.FakeAssetDao
-import app.ocphotos.testutil.FakePhotosApi
-import app.ocphotos.testutil.FakeSessionStore
-import app.ocphotos.testutil.albumDto
-import app.ocphotos.testutil.assetDto
 import app.ocphotos.data.toEntity
-import app.ocphotos.data.remote.dto.TagDto
+import app.ocphotos.data.remote.dto.MemoriesResponse
+import app.ocphotos.testutil.FakePhotosApi
+import app.ocphotos.testutil.assetDto
+import app.ocphotos.testutil.buildRepository
 import app.ocphotos.util.UiError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -25,165 +17,157 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Calendar
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SummaryViewModelTest {
 
-    private val now = 1_800_000_000L
     private val api = FakePhotosApi()
-    private val albumDao = FakeAlbumDao()
-    private val store = InMemorySummaryStore()
 
-    private fun repo(): PhotosRepository = PhotosRepository(
-        sessionStore = FakeSessionStore(),
-        assetDao = FakeAssetDao(),
-        albumDao = albumDao,
-        apiFactory = { api },
-        httpClient = OkHttpClient(),
-        onCredentialsChange = {},
-        summaryStore = store,
-        nowSeconds = { now },
-    ).also { it.bind(Session("https://test.example.com", "user", "token")) }
+    /** Local noon of the given date, in Unix seconds (the grouping uses local years). */
+    private fun at(year: Int, month: Int = 1, day: Int = 1): Long =
+        Calendar.getInstance().apply {
+            clear()
+            set(year, month - 1, day, 12, 0)
+        }.timeInMillis / 1000
 
-    private fun TestScope.viewModel(repository: PhotosRepository = repo()): SummaryViewModel {
+    private val now = at(2027, 1, 1)
+
+    private fun TestScope.viewModel(): SummaryViewModel {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        return SummaryViewModel(repository, nowSeconds = { now })
+        return SummaryViewModel(buildRepository(api), nowSeconds = { now })
     }
 
     @After
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun `shows the server figures with videos split from photos`() = runTest {
-        api.statsResult = StatsResponse(assets = 64086, videos = 2566, favorites = 12, geo = 11360)
-        api.tagsResult = listOf(TagDto("beach", 3), TagDto("family", 5))
-        albumDao.upsertAll(listOf(albumDto(1, "Trip").toEntity(), albumDto(2, "Home").toEntity()))
+    fun `on this day memories become one page per year, most recent first`() = runTest {
+        api.highlightsResult = MemoriesResponse(
+            scope = "day",
+            assets = listOf(
+                assetDto(1, at(2026)),
+                assetDto(2, at(2026, 1, 2)),
+                assetDto(3, at(2020)),
+                assetDto(4, at(2024)),
+            ),
+        )
         val vm = viewModel()
 
         advanceUntilIdle()
 
         val state = vm.state.value
-        assertEquals(LibraryFigures(photos = 61520, videos = 2566, favorites = 12, geotagged = 11360), state.figures)
-        assertEquals(2, state.albums)
-        assertEquals(2, state.tags)
-        assertEquals(now, state.figuresAt)
         assertFalse(state.loading)
-        assertNull(state.error)
-        assertFalse(state.showingCached)
+        assertEquals(MemoryScope.DAY, state.scope)
+        assertEquals(listOf(2026, 2024, 2020), state.groups.map { it.year })
+        assertEquals(listOf(1, 3, 7), state.groups.map { it.yearsAgo })
+        assertEquals(2, state.groups.first().count)
+        // The cover is the latest photo of the year.
+        assertEquals(2L, state.groups.first().cover.id)
     }
 
     @Test
-    fun `offline keeps the last known figures and says so`() = runTest {
-        store.saveStats(StatsResponse(assets = 100, videos = 10, favorites = 3, geo = 40), at = now - 3600)
-        store.saveTagCount(7)
-        api.failStats = true
-        api.failTags = true
-        api.failAssets = true
+    fun `the oldest photos fallback reads from the first year`() = runTest {
+        api.highlightsResult = MemoriesResponse(
+            scope = "oldest",
+            assets = listOf(assetDto(1, at(2005)), assetDto(2, at(2003))),
+        )
         val vm = viewModel()
 
         advanceUntilIdle()
 
-        val state = vm.state.value
-        assertEquals(LibraryFigures(photos = 90, videos = 10, favorites = 3, geotagged = 40), state.figures)
-        assertEquals(now - 3600, state.figuresAt)
-        assertEquals(7, state.tags)
-        assertEquals(UiError(R.string.error_generic), state.error)
-        assertTrue(state.showingCached)
+        assertEquals(MemoryScope.OLDEST, vm.state.value.scope)
+        assertEquals(listOf(2003, 2005), vm.state.value.groups.map { it.year })
     }
 
     @Test
-    fun `an error without cache leaves no figures and stops loading`() = runTest {
-        api.failStats = true
+    fun `the month fallback is reported as such`() = runTest {
+        api.highlightsResult = MemoriesResponse(scope = "month", assets = listOf(assetDto(1, at(2025, 1, 20))))
         val vm = viewModel()
 
         advanceUntilIdle()
 
-        val state = vm.state.value
-        assertNull(state.figures)
-        assertFalse(state.loading)
-        assertEquals(UiError(R.string.error_generic), state.error)
-        assertFalse(state.showingCached)
+        assertEquals(MemoryScope.MONTH, vm.state.value.scope)
+        assertEquals(listOf(2), vm.state.value.groups.map { it.yearsAgo })
     }
 
     @Test
-    fun `a slow memories answer does not hold the figures`() = runTest {
-        api.statsResult = StatsResponse(assets = 5)
-        api.onThisDayResult = listOf(assetDto(1, takenAt = 1))
-        api.onOnThisDay = { delay(5_000) }
+    fun `the carousel is capped`() {
+        val assets = (0 until 30).map { assetDto(it.toLong(), at(1990 + it)).toEntity() }
+
+        val groups = SummaryViewModel.groupByYear(assets, MemoryScope.DAY, now)
+
+        assertEquals(SummaryViewModel.MAX_GROUPS, groups.size)
+        assertEquals(2019, groups.first().year)
+    }
+
+    @Test
+    fun `stays loading while the slow endpoint answers`() = runTest {
+        api.highlightsResult = MemoriesResponse(scope = "day", assets = listOf(assetDto(1, at(2026))))
+        api.onHighlights = { delay(5_000) }
         val vm = viewModel()
 
         runCurrent()
-        assertEquals(5L, vm.state.value.figures?.total)
-        assertTrue(vm.state.value.onThisDay.isEmpty())
+        assertTrue(vm.state.value.loading)
+        assertTrue(vm.state.value.groups.isEmpty())
 
         advanceUntilIdle()
-        assertEquals(listOf(1L), vm.state.value.onThisDay.map { it.id })
+        assertFalse(vm.state.value.loading)
+        assertEquals(1, vm.state.value.groups.size)
     }
 
     @Test
-    fun `a failing memories call only hides the strip`() = runTest {
-        api.statsResult = StatsResponse(assets = 5)
-        api.failOnThisDay = true
+    fun `an empty library leaves no pages and no error`() = runTest {
+        api.highlightsResult = MemoriesResponse(scope = "oldest", assets = emptyList())
         val vm = viewModel()
 
         advanceUntilIdle()
 
-        assertTrue(vm.state.value.onThisDay.isEmpty())
+        assertTrue(vm.state.value.groups.isEmpty())
         assertNull(vm.state.value.error)
+        assertFalse(vm.state.value.loading)
     }
 
     @Test
-    fun `opening syncs when never synced and records the time`() = runTest {
-        val vm = viewModel()
-
+    fun `opening syncs once per process, silently`() = runTest {
+        api.failAssets = true
+        val repo = buildRepository(api)
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val vm = SummaryViewModel(repo, nowSeconds = { now })
         advanceUntilIdle()
 
         assertEquals(1, api.assetPages)
-        assertEquals(now, vm.state.value.lastSyncAt)
-        assertFalse(vm.state.value.syncing)
-    }
+        assertNull(vm.state.value.error)
 
-    @Test
-    fun `opening does not sync again right after a recent sync`() = runTest {
-        store.markSynced(now - 60)
-        viewModel()
-
+        // After a successful sync, a new Summary does not start another one.
+        api.failAssets = false
+        repo.sync()
+        SummaryViewModel(repo, nowSeconds = { now })
         advanceUntilIdle()
-
-        assertEquals(0, api.assetPages)
+        assertEquals(2, api.assetPages)
     }
 
     @Test
-    fun `a failed manual sync reports the error and keeps the last sync time`() = runTest {
-        store.markSynced(now - 60)
-        api.failAssets = true
+    fun `a failure shows an error and retry recovers`() = runTest {
+        api.failHighlights = true
         val vm = viewModel()
         advanceUntilIdle()
 
-        vm.sync()
+        assertEquals(UiError(R.string.error_generic), vm.state.value.error)
+        assertFalse(vm.state.value.loading)
+
+        api.failHighlights = false
+        api.highlightsResult = MemoriesResponse(scope = "day", assets = listOf(assetDto(1, at(2026))))
+        vm.load()
         advanceUntilIdle()
 
-        assertEquals(UiError(R.string.error_generic), vm.state.value.syncError)
-        assertEquals(now - 60, vm.state.value.lastSyncAt)
-    }
-
-    @Test
-    fun `signing out forgets the cached figures`() = runTest {
-        val repository = repo()
-        store.saveStats(StatsResponse(assets = 100), at = now)
-        store.markSynced(now)
-
-        repository.logout()
-
-        val cache = store.summary.first()
-        assertNull(cache.stats)
-        assertNull(cache.lastSyncAt)
+        assertNull(vm.state.value.error)
+        assertEquals(1, vm.state.value.groups.size)
     }
 }

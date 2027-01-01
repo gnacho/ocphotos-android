@@ -152,15 +152,9 @@ class FakePhotosApi : PhotosApi {
     val addTagCalls = mutableListOf<Pair<Long, String>>()
     val removeTagCalls = mutableListOf<Pair<Long, String>>()
 
-    var statsResult: StatsResponse? = null
-    var onThisDayResult = listOf<AssetDto>()
-    var failOnThisDay = false
-    // Hook invoked at the start of onThisDay(); lets a test make it slow.
-    var onOnThisDay: suspend () -> Unit = {}
-
     override suspend fun stats(): StatsResponse {
         if (failStats) throw RuntimeException("unauthorized")
-        return statsResult ?: StatsResponse(assets = all.size.toLong())
+        return StatsResponse(assets = all.size.toLong())
     }
 
     override suspend fun assets(
@@ -198,13 +192,18 @@ class FakePhotosApi : PhotosApi {
 
     override suspend fun videoUrl(id: Long): VideoUrlResponse = VideoUrlResponse("/ocphotos-api/api/video/$id")
 
-    override suspend fun onThisDay(days: Int?): OnThisDayResponse {
-        onOnThisDay()
-        if (failOnThisDay) throw RuntimeException("boom")
-        return OnThisDayResponse(onThisDayResult)
-    }
+    override suspend fun onThisDay(days: Int?): OnThisDayResponse = OnThisDayResponse()
 
-    override suspend fun highlights(): MemoriesResponse = MemoriesResponse()
+    var highlightsResult = MemoriesResponse()
+    var failHighlights = false
+    // Hook invoked at the start of highlights(); lets a test make it slow.
+    var onHighlights: suspend () -> Unit = {}
+
+    override suspend fun highlights(): MemoriesResponse {
+        onHighlights()
+        if (failHighlights) throw RuntimeException("boom")
+        return highlightsResult
+    }
 
     override suspend fun calendar(): CalendarResponse = CalendarResponse()
 
@@ -212,12 +211,7 @@ class FakePhotosApi : PhotosApi {
 
     override suspend fun places(): PlacesResponse = PlacesResponse()
 
-    var failTags = false
-
-    override suspend fun tags(): TagsResponse {
-        if (failTags) throw RuntimeException("boom")
-        return TagsResponse(tagsResult)
-    }
+    override suspend fun tags(): TagsResponse = TagsResponse(tagsResult)
 
     override suspend fun tagAssets(tag: String): AssetsResponse = AssetsResponse()
 

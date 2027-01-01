@@ -10,7 +10,6 @@ import app.ocphotos.data.session.DataStoreSessionStore
 import app.ocphotos.data.session.SessionStore
 import app.ocphotos.data.settings.DataStoreSettingsStore
 import app.ocphotos.data.settings.SettingsStore
-import app.ocphotos.data.summary.DataStoreSummaryStore
 import app.ocphotos.update.ApkUpdateInstaller
 import app.ocphotos.update.DataStoreUpdateStore
 import app.ocphotos.update.GitHubReleases
@@ -80,7 +79,6 @@ class AppContainer(context: Context) {
             imageLoader.memoryCache?.clear()
             imageLoader.diskCache?.clear()
         },
-        summaryStore = DataStoreSummaryStore(appContext),
     )
 
     // The updater talks to GitHub only: no credentials, no interceptors of the photos API.
