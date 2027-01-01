@@ -40,6 +40,7 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
@@ -70,6 +71,8 @@ import androidx.navigation.navArgument
 import app.ocphotos.data.settings.AppSettings
 import app.ocphotos.data.settings.ThemeMode
 import app.ocphotos.ui.RequestLocalNetworkPermission
+import app.ocphotos.ui.SessionGate
+import app.ocphotos.ui.sessionGate
 import app.ocphotos.ui.albums.AlbumsScreen
 import app.ocphotos.ui.albums.AlbumsViewModel
 import app.ocphotos.ui.components.AssetGridScreen
@@ -215,18 +218,23 @@ class MainActivity : ComponentActivity() {
             }
             OcphotosTheme(darkTheme = darkTheme) {
                 CompositionLocalProvider(LocalRepository provides repository) {
-                    val session by repository.session.collectAsStateWithLifecycle(initialValue = null)
-                    if (session == null) {
-                        val state by loginViewModel.state.collectAsStateWithLifecycle()
-                        LoginScreen(
-                            state = state,
-                            onServerUrlChange = loginViewModel::onServerUrlChange,
-                            onUsernameChange = loginViewModel::onUsernameChange,
-                            onTokenChange = loginViewModel::onTokenChange,
-                            onLogin = loginViewModel::login,
-                        )
-                    } else {
-                        AppNavHost()
+                    val gate by remember { sessionGate(repository.session) }
+                        .collectAsStateWithLifecycle(initialValue = SessionGate.Loading)
+                    when (gate) {
+                        // Blank themed surface until the stored session is read, so the
+                        // sign-in form never flashes on a cold start (#92).
+                        SessionGate.Loading -> Surface(Modifier.fillMaxSize()) {}
+                        SessionGate.SignedOut -> {
+                            val state by loginViewModel.state.collectAsStateWithLifecycle()
+                            LoginScreen(
+                                state = state,
+                                onServerUrlChange = loginViewModel::onServerUrlChange,
+                                onUsernameChange = loginViewModel::onUsernameChange,
+                                onTokenChange = loginViewModel::onTokenChange,
+                                onLogin = loginViewModel::login,
+                            )
+                        }
+                        is SessionGate.SignedIn -> AppNavHost()
                     }
                 }
             }
