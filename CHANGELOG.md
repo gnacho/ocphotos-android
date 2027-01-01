@@ -7,6 +7,7 @@ From 0.2.19 on, CI refuses a build whose version has no entry here.
 
 ## Unreleased
 
+- The timeline no longer groups the whole library by day on the main thread while drawing: grouping runs in the background, in linear time, and is skipped when the library has not changed, so a favourite toggle or a sync on a large library (tens of thousands of photos) no longer stalls scrolling (#94).
 - The viewer's download button saves the original to `Pictures/ocphotos` through MediaStore, so it shows up in the phone's gallery and file apps and survives uninstalling the app; a second download of the same name gets a new name instead of overwriting the first, and a failed download says so (#95).
 - In the viewer, a double tap zooms a photo to 2.5x on the tapped point and another double tap goes back, and a single tap hides or shows the bars and the system bars; the tap that stops a swipe is ignored (#96).
 - Viewer actions that fail (favourite, archive, tags, add to album, video playback) show a message, and a favourite, archive or tag change that did not reach the server is undone instead of staying on screen (#90).

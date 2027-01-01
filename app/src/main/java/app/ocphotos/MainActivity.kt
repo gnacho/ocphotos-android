@@ -381,12 +381,12 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("timeline") {
                         val vm: TimelineViewModel = viewModel(factory = TimelineViewModel.factory(repository))
-                        val assets by vm.assets.collectAsStateWithLifecycle()
+                        val sections by vm.sections.collectAsStateWithLifecycle()
                         val syncing by vm.syncing.collectAsStateWithLifecycle()
                         val syncError by vm.syncError.collectAsStateWithLifecycle()
                         val sessionExpired by vm.sessionExpired.collectAsStateWithLifecycle()
                         TimelineScreen(
-                            assets = assets,
+                            sections = sections,
                             syncing = syncing,
                             syncError = syncError,
                             onOpen = { navController.navigate("viewer/$it") },
