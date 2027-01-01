@@ -75,6 +75,42 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun `server url without scheme is normalized before signing in`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi()
+        val sessionStore = FakeSessionStore()
+        val vm = LoginViewModel(buildRepository(api, sessionStore = sessionStore))
+
+        vm.onServerUrlChange(" drive.example.com/ ")
+        vm.onUsernameChange("nacho")
+        vm.onTokenChange("one two three four five six")
+        vm.login()
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.error)
+        assertEquals("https://drive.example.com", sessionStore.saved?.serverUrl)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `invalid server url shows a specific error`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = FakePhotosApi()
+        val sessionStore = FakeSessionStore()
+        val vm = LoginViewModel(buildRepository(api, sessionStore = sessionStore))
+
+        vm.onServerUrlChange("drive example.com")
+        vm.onUsernameChange("nacho")
+        vm.onTokenChange("one two three four five six")
+        vm.login()
+        advanceUntilIdle()
+
+        assertEquals(UiError(R.string.login_invalid_server_url), vm.state.value.error)
+        assertNull(sessionStore.saved)
+        Dispatchers.resetMain()
+    }
+
+    @Test
     fun `empty fields do not call the api`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val api = FakePhotosApi()

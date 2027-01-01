@@ -44,6 +44,7 @@
     <string name="login_sign_in">Sign in</string>
     <string name="login_local_network_denied">Local network access is blocked. Allow it for ocphotos in Android settings to reach a server on your Wi-Fi.</string>
     <string name="login_fill_all">Fill server, username and token</string>
+    <string name="login_invalid_server_url">Invalid server URL</string>
 
     <!-- Empty states -->
     <string name="empty_timeline">No photos yet</string>
