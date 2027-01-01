@@ -42,18 +42,15 @@ import app.ocphotos.ui.components.AssetThumb
 import app.ocphotos.ui.components.StaleDataBanner
 import app.ocphotos.ui.components.StatusBox
 import app.ocphotos.util.TimeFormat
-import app.ocphotos.util.groupByDay
+import app.ocphotos.util.TimelineSections
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import app.ocphotos.R
 import app.ocphotos.util.UiError
 
-private data class MonthRef(val month: Int, val itemIndex: Int)
-private data class YearRef(val year: Int, val itemIndex: Int, val months: MutableList<MonthRef>)
-
 @Composable
 fun TimelineScreen(
-    assets: List<AssetEntity>,
+    sections: TimelineSections?,
     syncing: Boolean,
     syncError: UiError?,
     onOpen: (Long) -> Unit,
@@ -63,7 +60,14 @@ fun TimelineScreen(
     sessionExpired: Boolean = false,
     onSignIn: () -> Unit = {},
 ) {
-    val grouped = remember(assets) { groupByDay(assets) }
+    // Grouped off the main thread by the view model (#94); null until the first pass.
+    if (sections == null) {
+        StatusBox(loading = true, error = null, empty = false)
+        return
+    }
+    val assets = sections.assets
+    val grouped = sections.days
+    val scrubberYears = sections.years
 
     if (assets.isEmpty() && syncing) {
         StatusBox(loading = true, error = null, empty = false)
@@ -87,26 +91,6 @@ fun TimelineScreen(
 
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
-
-    // Year -> month tree with the grid item index of the first day header of each.
-    val scrubberYears = remember(assets) {
-        val years = LinkedHashMap<Int, YearRef>()
-        val monthSeen = mutableSetOf<String>()
-        var itemIndex = 0
-        for ((_, list) in grouped) {
-            val first = list.first()
-            val year = TimeFormat.year(first.takenAt)
-            val month = TimeFormat.month(first.takenAt)
-            val ref = years.getOrPut(year) { YearRef(year, itemIndex, mutableListOf()) }
-            val key = "$year-$month"
-            if (key !in monthSeen) {
-                monthSeen += key
-                ref.months += MonthRef(month, itemIndex)
-            }
-            itemIndex += 1 + list.size
-        }
-        years.values.toList()
-    }
 
     var expandedYear by remember { mutableStateOf<Int?>(null) }
     // Sync failures were only visible on an empty list, so a device stuck on a stale
@@ -132,7 +116,8 @@ fun TimelineScreen(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                grouped.forEach { (_, list) ->
+                grouped.forEach { day ->
+                    val list = day.assets
                     val first = list.first()
                     item(span = { GridItemSpan(maxLineSpan) }, key = "day-${first.takenAt}") {
                         Text(
