@@ -58,9 +58,6 @@ import app.ocphotos.ui.components.asText
 /** A shortcut to one of the app sections, drawn as a tile on the Summary. */
 data class SummaryTile(val route: String, @StringRes val labelRes: Int, val icon: ImageVector)
 
-private val MemoryCardHeight = 260.dp
-private val MemoryCardMaxWidth = 560.dp
-
 @Composable
 fun SummaryScreen(
     state: SummaryUiState,
@@ -139,20 +136,19 @@ private fun Memories(
 private fun MemoryCarousel(groups: List<MemoryGroup>, onOpenAsset: (Long) -> Unit) {
     val pagerState = rememberPagerState { groups.size }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // The next page peeks in from the edge so the card reads as swipeable; on wide
-        // screens pages keep a card width instead of one photo stretched across.
-        val single = groups.size == 1
-        val pageWidth = if (single) minOf(maxWidth, MemoryCardMaxWidth) else minOf(maxWidth - 48.dp, MemoryCardMaxWidth)
+        val size = memoryCardSize(maxWidth.value, groups.size)
         Column {
             HorizontalPager(
                 state = pagerState,
-                pageSize = PageSize.Fixed(pageWidth),
-                pageSpacing = 12.dp,
+                pageSize = PageSize.Fixed(size.widthDp.dp),
+                pageSpacing = MEMORY_CARD_SPACING_DP.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) { page ->
-                MemoryCard(groups[page], Modifier.width(pageWidth)) { onOpenAsset(groups[page].cover.id) }
+                MemoryCard(groups[page], Modifier.size(size.widthDp.dp, size.heightDp.dp)) {
+                    onOpenAsset(groups[page].cover.id)
+                }
             }
-            if (!single) {
+            if (size.scrollable) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 8.dp),
                     horizontalArrangement = Arrangement.Center,
@@ -186,7 +182,6 @@ private fun MemoryCard(group: MemoryGroup, modifier: Modifier, onClick: () -> Un
     val detail = group.year.toString() + " · " + pluralStringResource(R.plurals.place_photos, group.count, group.count)
     Box(
         modifier
-            .height(MemoryCardHeight)
             .clip(RoundedCornerShape(16.dp))
             .clickable(
                 role = Role.Button,
@@ -223,10 +218,10 @@ private fun MemoryPlaceholder() {
         label = "memories-placeholder-alpha",
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val size = memoryCardSize(maxWidth.value, count = 2)
         Box(
             Modifier
-                .width(minOf(maxWidth - 48.dp, MemoryCardMaxWidth))
-                .height(MemoryCardHeight)
+                .size(size.widthDp.dp, size.heightDp.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .alpha(alpha)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
