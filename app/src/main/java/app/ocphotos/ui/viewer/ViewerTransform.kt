@@ -6,6 +6,7 @@ import kotlin.math.abs
 
 private const val MIN_SCALE = 1f
 private const val MAX_SCALE = 5f
+const val DOUBLE_TAP_SCALE = 2.5f
 
 /**
  * Zoom and pan of a viewer page, drawn by a graphicsLayer that scales about the viewport centre.
@@ -32,6 +33,10 @@ data class ViewerTransform(
             offsetY = focusY - (focusY - offsetY) * ratio,
         ).clampedTo(viewport, content)
     }
+
+    /** Double tap: zooms to [DOUBLE_TAP_SCALE] on the tapped point, or back to 1x when zoomed. */
+    fun toggleZoom(focus: Offset, viewport: Size, content: Size): ViewerTransform =
+        if (isZoomed) ViewerTransform() else zoomBy(DOUBLE_TAP_SCALE / scale, focus, viewport, content)
 
     fun panBy(delta: Offset, viewport: Size, content: Size): ViewerTransform =
         copy(offsetX = offsetX + delta.x, offsetY = offsetY + delta.y).clampedTo(viewport, content)

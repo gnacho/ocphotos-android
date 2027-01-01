@@ -86,7 +86,7 @@ class DuplicatesViewModel(private val repository: PhotosRepository) : ViewModel(
 @Composable
 fun DuplicatesScreen(
     viewModel: DuplicatesViewModel,
-    onOpen: (Long) -> Unit,
+    onOpen: (Long, List<AssetEntity>) -> Unit,
 ) {
     val groups by viewModel.groups.collectAsState()
     val loading by viewModel.loading.collectAsState()
@@ -134,7 +134,7 @@ fun DuplicatesScreen(
                                 asset = asset,
                                 modifier = Modifier
                                     .size(110.dp)
-                                    .clickable { onOpen(asset.id) },
+                                    .clickable { onOpen(asset.id, group) },
                             )
                         }
                     }

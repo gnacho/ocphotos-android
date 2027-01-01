@@ -68,6 +68,7 @@ import app.ocphotos.data.settings.AppSettings
 import app.ocphotos.data.settings.CameraBackupRule
 import app.ocphotos.data.settings.CameraBackupStatus
 import app.ocphotos.data.settings.ThemeMode
+import app.ocphotos.sync.SyncScheduler
 import app.ocphotos.ui.components.SignOutDialog
 import app.ocphotos.ui.components.asText
 import app.ocphotos.update.UpdateUiState
@@ -168,7 +169,7 @@ fun SettingsScreen(
         HorizontalDivider(Modifier.padding(vertical = 16.dp))
 
         Text(stringResource(R.string.settings_sync_interval), style = MaterialTheme.typography.titleMedium)
-        listOf(5, 15, 30, 60).forEach { minutes ->
+        SyncScheduler.INTERVAL_OPTIONS.forEach { minutes ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -177,7 +178,7 @@ fun SettingsScreen(
                     .padding(vertical = 4.dp),
             ) {
                 RadioButton(
-                    selected = settings.syncIntervalMinutes == minutes,
+                    selected = SyncScheduler.normalize(settings.syncIntervalMinutes) == minutes.toLong(),
                     onClick = { onInterval(minutes) },
                 )
                 Text(stringResource(R.string.settings_minutes, minutes))

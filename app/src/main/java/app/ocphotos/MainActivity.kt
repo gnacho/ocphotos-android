@@ -40,6 +40,7 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
@@ -70,6 +71,8 @@ import androidx.navigation.navArgument
 import app.ocphotos.data.settings.AppSettings
 import app.ocphotos.data.settings.ThemeMode
 import app.ocphotos.ui.RequestLocalNetworkPermission
+import app.ocphotos.ui.SessionGate
+import app.ocphotos.ui.sessionGate
 import app.ocphotos.ui.albums.AlbumsScreen
 import app.ocphotos.ui.albums.AlbumsViewModel
 import app.ocphotos.ui.components.AssetGridScreen
@@ -101,6 +104,7 @@ import app.ocphotos.ui.timeline.TimelineScreen
 import app.ocphotos.ui.timeline.TimelineViewModel
 import app.ocphotos.ui.viewer.ViewerScreen
 import app.ocphotos.ui.viewer.ViewerSets
+import app.ocphotos.ui.viewer.viewerRoute
 import app.ocphotos.ui.viewer.ViewerViewModel
 import app.ocphotos.update.InstallPermissionDialog
 import app.ocphotos.update.UpdateDialog
@@ -215,18 +219,23 @@ class MainActivity : ComponentActivity() {
             }
             OcphotosTheme(darkTheme = darkTheme) {
                 CompositionLocalProvider(LocalRepository provides repository) {
-                    val session by repository.session.collectAsStateWithLifecycle(initialValue = null)
-                    if (session == null) {
-                        val state by loginViewModel.state.collectAsStateWithLifecycle()
-                        LoginScreen(
-                            state = state,
-                            onServerUrlChange = loginViewModel::onServerUrlChange,
-                            onUsernameChange = loginViewModel::onUsernameChange,
-                            onTokenChange = loginViewModel::onTokenChange,
-                            onLogin = loginViewModel::login,
-                        )
-                    } else {
-                        AppNavHost()
+                    val gate by remember { sessionGate(repository.session) }
+                        .collectAsStateWithLifecycle(initialValue = SessionGate.Loading)
+                    when (gate) {
+                        // Blank themed surface until the stored session is read, so the
+                        // sign-in form never flashes on a cold start (#92).
+                        SessionGate.Loading -> Surface(Modifier.fillMaxSize()) {}
+                        SessionGate.SignedOut -> {
+                            val state by loginViewModel.state.collectAsStateWithLifecycle()
+                            LoginScreen(
+                                state = state,
+                                onServerUrlChange = loginViewModel::onServerUrlChange,
+                                onUsernameChange = loginViewModel::onUsernameChange,
+                                onTokenChange = loginViewModel::onTokenChange,
+                                onLogin = loginViewModel::login,
+                            )
+                        }
+                        is SessionGate.SignedIn -> AppNavHost()
                     }
                 }
             }
@@ -395,15 +404,15 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("memories") {
                         val vm: MemoriesViewModel = viewModel(factory = MemoriesViewModel.factory(repository))
-                        MemoriesScreen(vm) { navController.navigate("viewer/$it") }
+                        MemoriesScreen(vm) { id, set -> navController.navigate(viewerRoute(id, set)) }
                     }
                     composable("explore") {
                         val vm: ExploreViewModel = viewModel(factory = ExploreViewModel.factory(repository))
-                        ExploreScreen(vm) { navController.navigate("viewer/$it") }
+                        ExploreScreen(vm) { id, set -> navController.navigate(viewerRoute(id, set)) }
                     }
                     composable("map") {
                         val vm: MapViewModel = viewModel(factory = MapViewModel.factory(repository))
-                        MapScreen(vm) { id, set -> navController.navigate("viewer/$id?set=${ViewerSets.put(set)}") }
+                        MapScreen(vm) { id, set -> navController.navigate(viewerRoute(id, set)) }
                     }
                     composable("favorites") {
                         val vm: FlowAssetsViewModel = viewModel(
@@ -415,7 +424,7 @@ class MainActivity : ComponentActivity() {
                             loading = false,
                             error = null,
                             emptyLabel = R.string.empty_favorites,
-                            onOpen = { navController.navigate("viewer/$it") },
+                            onOpen = { navController.navigate(viewerRoute(it, assets)) },
                         )
                     }
                     composable("archive") {
@@ -428,7 +437,7 @@ class MainActivity : ComponentActivity() {
                             loading = false,
                             error = null,
                             emptyLabel = R.string.empty_archive,
-                            onOpen = { navController.navigate("viewer/$it") },
+                            onOpen = { navController.navigate(viewerRoute(it, assets)) },
                         )
                     }
                     composable("tags") {
@@ -455,7 +464,7 @@ class MainActivity : ComponentActivity() {
                             loading = loading,
                             error = error,
                             emptyLabel = R.string.empty_tag_photos,
-                            onOpen = { navController.navigate("viewer/$it") },
+                            onOpen = { navController.navigate(viewerRoute(it, assets)) },
                             onRetry = vm::reload,
                         )
                     }
@@ -487,7 +496,7 @@ class MainActivity : ComponentActivity() {
                             loading = loading,
                             error = error,
                             emptyLabel = R.string.empty_album,
-                            onOpen = { navController.navigate("viewer/$it") },
+                            onOpen = { navController.navigate(viewerRoute(it, assets)) },
                             onRetry = vm::reload,
                         )
                     }
@@ -506,12 +515,12 @@ class MainActivity : ComponentActivity() {
                             canGoUp = stack.size > 1,
                             onOpenFolder = vm::openFolder,
                             onUp = vm::up,
-                            onOpenAsset = { navController.navigate("viewer/$it") },
+                            onOpenAsset = { navController.navigate(viewerRoute(it, assets)) },
                         )
                     }
                     composable("duplicates") {
                         val vm: DuplicatesViewModel = viewModel(factory = DuplicatesViewModel.factory(repository))
-                        DuplicatesScreen(vm) { navController.navigate("viewer/$it") }
+                        DuplicatesScreen(vm) { id, set -> navController.navigate(viewerRoute(id, set)) }
                     }
                     composable("settings") {
                         val settings by settingsViewModel.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
