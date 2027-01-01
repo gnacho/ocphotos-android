@@ -44,11 +44,16 @@ class LoginViewModel(private val repository: PhotosRepository) : ViewModel() {
             _state.update { it.copy(error = UiError(R.string.login_fill_all)) }
             return
         }
+        val serverUrl = normalizeServerUrl(s.serverUrl)
+        if (serverUrl == null) {
+            _state.update { it.copy(error = UiError(R.string.login_invalid_server_url)) }
+            return
+        }
         viewModelScope.launch {
-            _state.update { it.copy(loading = true, error = null) }
+            _state.update { it.copy(serverUrl = serverUrl, loading = true, error = null) }
             try {
                 // Validate credentials with GET /stats before persisting the session.
-                val session = Session(s.serverUrl, s.username, s.token)
+                val session = Session(serverUrl, s.username, s.token)
                 repository.bind(session)
                 repository.stats()
                 repository.login(session)

@@ -79,6 +79,10 @@ interface PhotosApi {
     @GET("places")
     suspend fun places(): PlacesResponse
 
+    // Photos of one place cluster, resolved by the server (ocapps v0.1.18+).
+    @GET("places/assets")
+    suspend fun placeAssets(@Query("lat") lat: Double, @Query("lon") lon: Double): AssetsResponse
+
     @GET("tags")
     suspend fun tags(): TagsResponse
 
