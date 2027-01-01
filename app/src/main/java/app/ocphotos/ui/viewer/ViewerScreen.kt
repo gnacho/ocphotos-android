@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
@@ -51,17 +52,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.media3.common.MediaItem
@@ -95,8 +103,8 @@ fun ViewerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    var scale by remember { mutableStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    // The one zoomed photo of the pager, by asset id. Every other page is at 1x.
+    var zoom by remember { mutableStateOf<Pair<Long, ViewerTransform>?>(null) }
     var savedPath by remember { mutableStateOf<String?>(null) }
     var downloadError by remember { mutableStateOf<app.ocphotos.util.UiError?>(null) }
 
@@ -144,10 +152,10 @@ fun ViewerScreen(
     var showInfo by remember { mutableStateOf(false) }
 
     LaunchedEffect(pagerState.currentPage) {
-        scale = 1f
-        offset = Offset.Zero
         viewModel.loadTags(assets[pagerState.currentPage])
     }
+    val settledId = assets.getOrNull(pagerState.settledPage)?.id
+    LaunchedEffect(settledId) { if (zoom?.first != settledId) zoom = null }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
@@ -158,36 +166,13 @@ fun ViewerScreen(
                 // JPEG preview from the backend instead of the original: a HEIC
                 // original can fail to decode and a multi-MB file is unnecessary
                 // for the screen. This is what the web viewer requests too.
-                AsyncImage(
+                ZoomableImage(
                     model = origin?.let { repo.thumbUrl(asset.id, 2048) },
                     contentDescription = asset.filename,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer(
-                            scaleX = scale,
-                            scaleY = scale,
-                            translationX = offset.x,
-                            translationY = offset.y,
-                        )
-                        .pointerInput(Unit) {
-                            // Pinch-to-zoom only on two fingers; one finger stays for
-                            // the pager's swipe so zoom never blocks navigation.
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                do {
-                                    val event = awaitPointerEvent()
-                                    val pressed = event.changes.count { it.pressed }
-                                    if (pressed >= 2) {
-                                        val zoom = event.calculateZoom()
-                                        val pan = event.calculatePan()
-                                        scale = (scale * zoom).coerceIn(1f, 5f)
-                                        offset = if (scale > 1f) offset + pan else Offset.Zero
-                                        event.changes.forEach { it.consume() }
-                                    }
-                                } while (event.changes.any { it.pressed })
-                            }
-                        },
-                    contentScale = ContentScale.Fit,
+                    transform = { zoom?.takeIf { it.first == asset.id }?.second ?: ViewerTransform() },
+                    onTransform = {
+                        if (it.isZoomed) zoom = asset.id to it else if (zoom?.first == asset.id) zoom = null
+                    },
                 )
             }
         }
@@ -319,6 +304,98 @@ fun ViewerScreen(
 
     if (showInfo) {
         InfoDialog(asset = currentAsset, onDismiss = { showInfo = false })
+    }
+}
+
+@Composable
+private fun ZoomableImage(
+    model: Any?,
+    contentDescription: String,
+    transform: () -> ViewerTransform,
+    onTransform: (ViewerTransform) -> Unit,
+) {
+    var viewport by remember { mutableStateOf(Size.Zero) }
+    var decodedSize by remember(model) { mutableStateOf<Size?>(null) }
+    // Until the image is decoded the whole page counts as image.
+    val contentSize = decodedSize?.let { fittedSize(it, viewport) } ?: viewport
+    val currentContentSize by rememberUpdatedState(contentSize)
+    // The gesture is read outside the graphicsLayer, so deltas are in screen pixels
+    // whatever the zoom.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .onSizeChanged { viewport = it.toSize() }
+            .pointerInput(model) {
+                detectZoomAndPan(transform, onTransform) { currentContentSize }
+            },
+    ) {
+        AsyncImage(
+            model = model,
+            contentDescription = contentDescription,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val t = transform()
+                    scaleX = t.scale
+                    scaleY = t.scale
+                    translationX = t.offsetX
+                    translationY = t.offsetY
+                },
+            onSuccess = { decodedSize = it.painter.intrinsicSize.takeIf { size -> size.isSpecified } },
+            contentScale = ContentScale.Fit,
+        )
+    }
+}
+
+/**
+ * Pinch zooms and pans. A one-finger drag pans the zoomed image in both axes; at 1x, or
+ * when the zoomed image is already at its horizontal edge, it is left to the pager so the
+ * swipe between photos keeps working.
+ */
+private suspend fun PointerInputScope.detectZoomAndPan(
+    transform: () -> ViewerTransform,
+    onTransform: (ViewerTransform) -> Unit,
+    contentSize: () -> Size,
+) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        var pinched = false
+        var owner: DragOwner? = null
+        var dragged = Offset.Zero
+        do {
+            val event = awaitPointerEvent()
+            val pressed = event.changes.count { it.pressed }
+            val viewport = size.toSize()
+            if (pressed > 1) {
+                pinched = true
+                val focus = event.calculateCentroid(useCurrent = false)
+                if (focus.isSpecified) {
+                    onTransform(
+                        transform()
+                            .zoomBy(event.calculateZoom(), focus, viewport, contentSize())
+                            .panBy(event.calculatePan(), viewport, contentSize()),
+                    )
+                }
+                event.changes.forEach { it.consume() }
+            } else if (pressed == 1 && owner != DragOwner.PAGER) {
+                val pan = event.calculatePan()
+                // The finger left over from a pinch must not swipe the pager.
+                if (pinched || owner == DragOwner.IMAGE) {
+                    onTransform(transform().panBy(pan, viewport, contentSize()))
+                    event.changes.forEach { it.consume() }
+                } else {
+                    dragged += pan
+                    if (dragged.getDistance() > viewConfiguration.touchSlop) {
+                        owner = oneFingerDragOwner(dragged, transform(), viewport, contentSize())
+                        if (owner == DragOwner.IMAGE) {
+                            onTransform(transform().panBy(dragged, viewport, contentSize()))
+                            event.changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            }
+        } while (pressed > 0)
     }
 }
 
