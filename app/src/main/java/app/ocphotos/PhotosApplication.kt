@@ -37,7 +37,12 @@ class PhotosApplication : Application() {
             container.repository.session.collect { container.repository.bind(it) }
         }
 
-        SyncScheduler.schedule(this, 15)
+        // Schedule with the stored interval at start and whenever it changes (#91).
+        appScope.launch {
+            SyncScheduler.intervalsToSchedule(container.settingsStore.settings).collect {
+                SyncScheduler.schedule(this@PhotosApplication, it)
+            }
+        }
 
         // Keep the camera-backup work in step with its settings: enabling schedules the
         // periodic + content-change jobs, changing Wi-Fi/charging rebuilds the
