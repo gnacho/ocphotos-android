@@ -42,6 +42,7 @@
     <string name="login_sign_in">Entrar</string>
     <string name="login_local_network_denied">El acceso a la red local está bloqueado. Permítelo para ocphotos en los ajustes de Android para conectar con un servidor en tu Wi-Fi.</string>
     <string name="login_fill_all">Rellena servidor, usuario y contraseña</string>
+    <string name="login_invalid_server_url">URL del servidor no válida</string>
 
     <!-- Estados vacíos -->
     <string name="empty_timeline">Aún no hay fotos</string>

@@ -5,6 +5,10 @@ sixteen entries after the fact, their notes are left where they were written at 
 time, on [the GitHub release of each tag](https://github.com/gnacho/ocphotos-android/releases).
 From 0.2.19 on, CI refuses a build whose version has no entry here.
 
+## Unreleased
+
+- The sign-in form no longer autocorrects the username or app password, accepts a server address without `https://` or with stray spaces, and says "Invalid server URL" instead of a generic error (#93).
+
 ## 0.2.27 (2026-12-30)
 
 - The in-app updater installs through a system PackageInstaller session, so the update confirmation no longer goes through the Google Play Protect "analyse this app?" prompt on every release (#80).
