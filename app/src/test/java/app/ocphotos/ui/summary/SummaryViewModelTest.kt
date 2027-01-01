@@ -170,4 +170,15 @@ class SummaryViewModelTest {
         assertNull(vm.state.value.error)
         assertEquals(1, vm.state.value.groups.size)
     }
+
+    @Test
+    fun `years ago counts elapsed time, not calendar years`() {
+        val day = 24 * 3600L
+        val now = java.time.ZonedDateTime.of(2027, 1, 1, 10, 0, 0, 0, java.time.ZoneOffset.UTC).toEpochSecond()
+        assertEquals(0, SummaryViewModel.yearsAgo(now - 2 * day, now))
+        assertEquals(1, SummaryViewModel.yearsAgo(now - 367 * day, now))
+        assertEquals(1, SummaryViewModel.yearsAgo(now - 362 * day, now))
+        assertEquals(3, SummaryViewModel.yearsAgo(now - (3 * 365 + 1) * day, now))
+        assertEquals(0, SummaryViewModel.yearsAgo(now + day, now))
+    }
 }

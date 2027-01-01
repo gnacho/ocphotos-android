@@ -88,8 +88,15 @@ class SummaryViewModel(
         /** More pages than this turns the carousel into a second timeline. */
         const val MAX_GROUPS = 12
 
+        private const val SECONDS_PER_YEAR = 365.2425 * 24 * 3600
+
+        // Elapsed years, rounded: a photo from last week is "this year" even when the
+        // calendar year changed in between, and ±3 days around an anniversary still
+        // read as a whole year.
+        internal fun yearsAgo(takenAt: Long, nowSeconds: Long): Int =
+            Math.round((nowSeconds - takenAt) / SECONDS_PER_YEAR).toInt().coerceAtLeast(0)
+
         internal fun groupByYear(assets: List<AssetEntity>, scope: MemoryScope, nowSeconds: Long): List<MemoryGroup> {
-            val thisYear = TimeFormat.year(nowSeconds)
             val byYear = assets
                 .sortedByDescending { it.takenAt }
                 .groupBy { TimeFormat.year(it.takenAt) }
@@ -100,7 +107,7 @@ class SummaryViewModel(
                 val items = byYear.getValue(year)
                 MemoryGroup(
                     year = year,
-                    yearsAgo = (thisYear - year).coerceAtLeast(0),
+                    yearsAgo = yearsAgo(items.first().takenAt, nowSeconds),
                     cover = items.first(),
                     count = items.size,
                 )
