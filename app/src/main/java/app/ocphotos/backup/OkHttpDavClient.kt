@@ -15,6 +15,7 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.InputStream
 
 // WebDAV client for the user's personal space on OpenCloud.
@@ -52,6 +53,10 @@ class OkHttpDavClient(
         contentType: String,
     ): Boolean = withContext(Dispatchers.IO) {
         val base = base()
+        // OpenCloud 9.3.0 ignores `If-None-Match: *` on PUT and overwrites (measured: a
+        // second PUT answered 204). Check the target first; the header stays for servers
+        // that do honour it.
+        if (exists(url(base, path))) return@withContext false
         val body = object : RequestBody() {
             override fun contentType() = contentType.toMediaTypeOrNull()
             override fun contentLength() = size
@@ -71,6 +76,15 @@ class OkHttpDavClient(
                 else -> throw DavException(res.code, "PUT $path -> HTTP ${res.code}")
             }
         }
+    }
+
+    private fun exists(target: HttpUrl): Boolean {
+        val req = Request.Builder()
+            .url(target)
+            .header("Depth", "0")
+            .method("PROPFIND", ByteArray(0).toRequestBody())
+            .build()
+        return httpClient.newCall(req).execute().use { res -> existsFromStatus(res.code) }
     }
 
     // Resolves (once) the DAV base of the personal space through Graph.
@@ -117,6 +131,14 @@ class OkHttpDavClient(
                 .addPathSegment(driveId)
                 .build()
             return "$base/"
+        }
+
+        // PROPFIND Depth 0 status -> does the target exist? Anything unexpected is an error,
+        // so a doubtful answer never leads to a PUT that could overwrite.
+        fun existsFromStatus(code: Int): Boolean = when (code) {
+            200, 207 -> true
+            404 -> false
+            else -> throw DavException(code, "PROPFIND -> HTTP $code")
         }
 
         private fun JsonObject.stringOf(key: String): String? =

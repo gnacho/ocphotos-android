@@ -34,6 +34,17 @@ class OkHttpDavClientTest {
     }
 
     @Test
+    fun `propfind status decides existence and fails closed`() {
+        assertEquals(true, OkHttpDavClient.existsFromStatus(207))
+        assertEquals(true, OkHttpDavClient.existsFromStatus(200))
+        assertEquals(false, OkHttpDavClient.existsFromStatus(404))
+        for (code in listOf(401, 403, 500, 502)) {
+            val e = runCatching { OkHttpDavClient.existsFromStatus(code) }.exceptionOrNull()
+            assertEquals(code, (e as DavException).code)
+        }
+    }
+
+    @Test
     fun `drives url filters the personal drive`() {
         val url = OkHttpDavClient.drivesUrl("https://hub.example.org")
         assertEquals("/graph/v1.0/me/drives", url.encodedPath)
