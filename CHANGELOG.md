@@ -8,6 +8,7 @@ From 0.2.19 on, CI refuses a build whose version has no entry here.
 ## Unreleased
 
 - The app opens on a Summary screen led by a large, swipeable "On this day" carousel (one page per year, tap to open the photo) with shortcuts to every section below it (#100).
+- The sign-in form no longer autocorrects the username or app password, accepts a server address without `https://` or with stray spaces, and says "Invalid server URL" instead of a generic error (#93).
 
 ## 0.2.27 (2026-12-30)
 
