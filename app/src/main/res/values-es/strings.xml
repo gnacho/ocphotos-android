@@ -42,6 +42,7 @@
     <string name="login_sign_in">Entrar</string>
     <string name="login_local_network_denied">El acceso a la red local está bloqueado. Permítelo para ocphotos en los ajustes de Android para conectar con un servidor en tu Wi-Fi.</string>
     <string name="login_fill_all">Rellena servidor, usuario y contraseña</string>
+    <string name="login_invalid_server_url">URL del servidor no válida</string>
 
     <!-- Estados vacíos -->
     <string name="empty_timeline">Aún no hay fotos</string>
@@ -208,4 +209,16 @@
     <string name="update_permission_title">Permitir instalaciones</string>
     <string name="update_permission_message">Android necesita tu permiso para que esta app instale la actualización. Concédelo en el ajuste del sistema que se abrirá a continuación.</string>
     <string name="update_permission_open">Abrir ajuste</string>
+
+    <!-- Resumen (#100) -->
+    <string name="nav_summary">Resumen</string>
+    <string name="summary_sections">Ir a</string>
+    <string name="summary_see_all">Ver todo</string>
+    <string name="summary_this_year">Este año</string>
+    <string name="summary_open_memory">abrir la foto</string>
+    <plurals name="summary_years_ago">
+        <item quantity="one">Hace %1$d año</item>
+        <item quantity="many">Hace %1$d años</item>
+        <item quantity="other">Hace %1$d años</item>
+    </plurals>
 </resources>

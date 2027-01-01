@@ -172,7 +172,8 @@ class FakePhotosApi : PhotosApi {
         onAssets()
         failAssetsWithStatus?.let { throw httpError(it) }
         if (failAssets) throw RuntimeException("boom")
-        var result = all.toList()
+        // Like the server, a page holds either the archived assets or the rest, never both.
+        var result = all.filter { it.archived == (archived == 1) }
         if (beforeTaken != null && beforeId != null) {
             result = result.filter {
                 it.takenAt < beforeTaken || (it.takenAt == beforeTaken && it.id < beforeId)
@@ -197,7 +198,16 @@ class FakePhotosApi : PhotosApi {
 
     override suspend fun onThisDay(days: Int?): OnThisDayResponse = OnThisDayResponse()
 
-    override suspend fun highlights(): MemoriesResponse = MemoriesResponse()
+    var highlightsResult = MemoriesResponse()
+    var failHighlights = false
+    // Hook invoked at the start of highlights(); lets a test make it slow.
+    var onHighlights: suspend () -> Unit = {}
+
+    override suspend fun highlights(): MemoriesResponse {
+        onHighlights()
+        if (failHighlights) throw RuntimeException("boom")
+        return highlightsResult
+    }
 
     override suspend fun calendar(): CalendarResponse = CalendarResponse()
 

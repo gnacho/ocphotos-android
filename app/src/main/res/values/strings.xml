@@ -44,6 +44,7 @@
     <string name="login_sign_in">Sign in</string>
     <string name="login_local_network_denied">Local network access is blocked. Allow it for ocphotos in Android settings to reach a server on your Wi-Fi.</string>
     <string name="login_fill_all">Fill server, username and token</string>
+    <string name="login_invalid_server_url">Invalid server URL</string>
 
     <!-- Empty states -->
     <string name="empty_timeline">No photos yet</string>
@@ -210,4 +211,15 @@
     <string name="update_permission_title">Allow installs</string>
     <string name="update_permission_message">Android needs your permission for this app to install the update. Allow it in the system setting that opens next.</string>
     <string name="update_permission_open">Open setting</string>
+
+    <!-- Summary (#100) -->
+    <string name="nav_summary">Summary</string>
+    <string name="summary_sections">Go to</string>
+    <string name="summary_see_all">See all</string>
+    <string name="summary_this_year">This year</string>
+    <string name="summary_open_memory">open the photo</string>
+    <plurals name="summary_years_ago">
+        <item quantity="one">%1$d year ago</item>
+        <item quantity="other">%1$d years ago</item>
+    </plurals>
 </resources>

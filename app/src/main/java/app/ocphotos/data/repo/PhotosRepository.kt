@@ -174,7 +174,7 @@ class PhotosRepository(
     // ---- Albums ----
     suspend fun refreshAlbums(): List<AlbumEntity> {
         val list = requireApi().albums().albums.map { it.toEntity() }
-        albumDao.upsertAll(list)
+        albumDao.replaceAll(list)
         return list
     }
 

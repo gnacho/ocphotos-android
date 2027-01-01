@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Logout
@@ -59,6 +60,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -89,6 +91,9 @@ import app.ocphotos.ui.memories.MemoriesScreen
 import app.ocphotos.ui.memories.MemoriesViewModel
 import app.ocphotos.ui.settings.SettingsScreen
 import app.ocphotos.ui.settings.SettingsViewModel
+import app.ocphotos.ui.summary.SummaryScreen
+import app.ocphotos.ui.summary.SummaryTile
+import app.ocphotos.ui.summary.SummaryViewModel
 import app.ocphotos.ui.tags.TagsScreen
 import app.ocphotos.ui.tags.TagsViewModel
 import app.ocphotos.ui.theme.OcphotosTheme
@@ -129,6 +134,16 @@ private val sectionGroups = listOf(
 
 private val sections = sectionGroups.flatMap { it.items }
 
+/** Start destination: back from any section lands here, back from here leaves the app (#100). */
+internal const val HOME_ROUTE = "summary"
+
+/** Every drawer section plus Settings, Photos first, as tiles on the Summary. */
+internal val summaryTiles: List<SummaryTile> =
+    sections.map { SummaryTile(it.route, it.labelRes, it.icon) } +
+        SummaryTile("settings", R.string.nav_settings, Icons.Filled.Settings)
+
+internal val drawerRoutes: List<String> = sections.map { it.route }
+
 /** Drawer width: at most 80% of the screen, and never wider than the Material maximum. */
 internal const val DRAWER_MAX_WIDTH_DP = 360f
 internal const val DRAWER_WIDTH_FRACTION = 0.8f
@@ -137,13 +152,25 @@ internal fun drawerWidthDp(screenWidthDp: Float): Float =
     minOf(screenWidthDp * DRAWER_WIDTH_FRACTION, DRAWER_MAX_WIDTH_DP)
 
 @StringRes
-private fun titleFor(route: String?): Int = when {
+internal fun titleFor(route: String?): Int = when {
     route == null -> R.string.app_name
+    route == HOME_ROUTE -> R.string.nav_summary
     route.startsWith("viewer") -> R.string.app_name
     route.startsWith("tag/") -> R.string.title_tag
     route.startsWith("album/") -> R.string.title_album
     route == "settings" -> R.string.nav_settings
     else -> sections.firstOrNull { it.route == route }?.labelRes ?: R.string.app_name
+}
+
+/**
+ * Sections sit one level above the Summary: going to one replaces whatever section
+ * was open, so back always returns to the Summary and back from there leaves the app.
+ */
+internal fun NavHostController.navigateToSection(route: String) {
+    navigate(route) {
+        popUpTo(HOME_ROUTE) { inclusive = false }
+        launchSingleTop = true
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -249,6 +276,18 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.padding(16.dp),
                         )
                         HorizontalDivider()
+                        NavigationDrawerItem(
+                            label = { Text(stringResource(R.string.nav_summary)) },
+                            icon = { Icon(Icons.Filled.Dashboard, contentDescription = null) },
+                            selected = currentRoute == HOME_ROUTE,
+                            onClick = {
+                                scope.launch {
+                                    navController.navigateToSection(HOME_ROUTE)
+                                    drawerState.close()
+                                }
+                            },
+                            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp),
+                        )
                         sectionGroups.forEach { group ->
                             Text(
                                 stringResource(group.headerRes),
@@ -263,10 +302,7 @@ class MainActivity : ComponentActivity() {
                                     selected = currentRoute == section.route,
                                     onClick = {
                                         scope.launch {
-                                            navController.navigate(section.route) {
-                                                popUpTo("timeline") { inclusive = false }
-                                                launchSingleTop = true
-                                            }
+                                            navController.navigateToSection(section.route)
                                             drawerState.close()
                                         }
                                     },
@@ -280,10 +316,7 @@ class MainActivity : ComponentActivity() {
                             selected = currentRoute == "settings",
                             onClick = {
                                 scope.launch {
-                                    navController.navigate("settings") {
-                                        popUpTo("timeline") { inclusive = false }
-                                        launchSingleTop = true
-                                    }
+                                    navController.navigateToSection("settings")
                                     drawerState.close()
                                 }
                             },
@@ -321,9 +354,20 @@ class MainActivity : ComponentActivity() {
                 val contentPadding = if (isViewer) PaddingValues(0.dp) else padding
                 NavHost(
                     navController = navController,
-                    startDestination = "timeline",
+                    startDestination = HOME_ROUTE,
                     modifier = Modifier.fillMaxSize().padding(contentPadding),
                 ) {
+                    composable(HOME_ROUTE) {
+                        val vm: SummaryViewModel = viewModel(factory = SummaryViewModel.factory(repository))
+                        val state by vm.state.collectAsStateWithLifecycle()
+                        SummaryScreen(
+                            state = state,
+                            tiles = summaryTiles,
+                            onOpenSection = { navController.navigateToSection(it) },
+                            onOpenAsset = { navController.navigate("viewer/$it") },
+                            onRetry = vm::load,
+                        )
+                    }
                     composable("timeline") {
                         val vm: TimelineViewModel = viewModel(factory = TimelineViewModel.factory(repository))
                         val assets by vm.assets.collectAsStateWithLifecycle()
