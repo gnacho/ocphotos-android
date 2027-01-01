@@ -27,6 +27,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.ocphotos.data.local.AssetEntity
+import app.ocphotos.data.toEntity
 import app.ocphotos.data.repo.PhotosRepository
 import app.ocphotos.data.remote.dto.MemoriesResponse
 import app.ocphotos.data.remote.dto.YearDto
@@ -92,7 +93,7 @@ class MemoriesViewModel(private val repository: PhotosRepository) : ViewModel() 
 @Composable
 fun MemoriesScreen(
     viewModel: MemoriesViewModel,
-    onOpen: (Long) -> Unit,
+    onOpen: (Long, List<AssetEntity>) -> Unit,
 ) {
     val hero by viewModel.hero.collectAsState()
     val onThisDay by viewModel.onThisDay.collectAsState()
@@ -117,7 +118,7 @@ fun MemoriesScreen(
                     Modifier
                         .fillMaxWidth()
                         .height(220.dp)
-                        .clickable { onOpen(first.id) },
+                        .clickable { onOpen(first.id, hero?.assets.orEmpty().map { it.toEntity() }) },
                 ) {
                     AsyncImage(
                         model = origin?.let { repo.thumbUrl(first.id, 2048) },
@@ -162,7 +163,7 @@ fun MemoriesScreen(
                         asset = asset,
                         modifier = Modifier
                             .size(110.dp)
-                            .clickable { onOpen(asset.id) },
+                            .clickable { onOpen(asset.id, onThisDay) },
                     )
                 }
             }

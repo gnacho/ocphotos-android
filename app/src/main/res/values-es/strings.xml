@@ -139,6 +139,7 @@
     <!-- Visor -->
     <string name="viewer_not_found">No se encontró la foto</string>
     <string name="viewer_archive">Archivar</string>
+    <string name="viewer_unarchive">Desarchivar</string>
     <string name="viewer_tags">Etiquetas</string>
     <string name="viewer_add_to_album">Añadir a un álbum</string>
     <string name="viewer_download">Descargar</string>

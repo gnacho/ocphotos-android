@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -126,9 +127,19 @@ fun ViewerScreen(
         }
     }
 
-    if (assets.isEmpty()) {
+    // The opened photo is looked up once. If it later leaves the list (archived from the
+    // timeline) the pager stays on the same index, which is now its neighbour.
+    var startIndex by remember { mutableStateOf<Int?>(null) }
+    if (startIndex == null && ready && assets.isNotEmpty()) {
+        startIndex = assets.indexOfFirst { it.id == viewModel.assetId }
+    }
+    val opened = startIndex?.let { it >= 0 } == true
+    LaunchedEffect(opened, assets.isEmpty()) { if (opened && assets.isEmpty()) onClose() }
+
+    val start = startIndex
+    if (assets.isEmpty() || start == null || start < 0) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-            if (ready) {
+            if (ready && !opened) {
                 Text(stringResource(R.string.viewer_not_found), color = Color.White)
             } else {
                 CircularProgressIndicator(color = Color.White)
@@ -136,23 +147,15 @@ fun ViewerScreen(
         }
         return
     }
-
-    val startIndex = assets.indexOfFirst { it.id == viewModel.assetId }
-    if (startIndex < 0) {
-        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.viewer_not_found), color = Color.White)
-        }
-        return
-    }
-    val pagerState = rememberPagerState(initialPage = startIndex, pageCount = { assets.size })
-    val currentAsset = assets[pagerState.currentPage]
+    val pagerState = rememberPagerState(initialPage = start, pageCount = { assets.size })
+    val currentAsset = assets[pagerState.currentPage.coerceAtMost(assets.lastIndex)]
 
     var showTags by remember { mutableStateOf(false) }
     var showAlbums by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
 
-    LaunchedEffect(pagerState.currentPage) {
-        viewModel.loadTags(assets[pagerState.currentPage])
+    LaunchedEffect(currentAsset.id) {
+        viewModel.loadTags(currentAsset)
     }
     val settledId = assets.getOrNull(pagerState.settledPage)?.id
     LaunchedEffect(settledId) { if (zoom?.first != settledId) zoom = null }
@@ -215,7 +218,13 @@ fun ViewerScreen(
                 )
             }
             IconButton(onClick = { viewModel.toggleArchived(currentAsset) }) {
-                Icon(Icons.Filled.Archive, contentDescription = stringResource(R.string.viewer_archive), tint = Color.White)
+                Icon(
+                    if (currentAsset.archived) Icons.Filled.Unarchive else Icons.Filled.Archive,
+                    contentDescription = stringResource(
+                        if (currentAsset.archived) R.string.viewer_unarchive else R.string.viewer_archive,
+                    ),
+                    tint = Color.White,
+                )
             }
             IconButton(onClick = { showTags = true }) {
                 Icon(Icons.Filled.Sell, contentDescription = stringResource(R.string.viewer_tags), tint = Color.White)

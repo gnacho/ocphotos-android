@@ -97,4 +97,23 @@ class ViewerViewModelTest {
         assertTrue(api.addTagCalls.isEmpty())
         Dispatchers.resetMain()
     }
+
+    // #89: opened from the archive, the viewer pages over the archive and shows the
+    // archived photo with its current state instead of "Photo not found".
+    @Test
+    fun `a set pages over its own photos, archived ones included`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val dao = FakeAssetDao()
+        dao.items[1] = assetDto(1, 100).toEntity()
+        dao.items[2] = assetDto(2, 200, archived = true, favorite = true).toEntity()
+        dao.items[3] = assetDto(3, 300, archived = true).toEntity()
+        val stale = listOf(assetDto(3, 300, archived = true).toEntity(), assetDto(2, 200, archived = true).toEntity())
+        val vm = ViewerViewModel(buildRepository(FakePhotosApi(), dao), 2, stale)
+
+        assertTrue(vm.ready.value)
+        advanceUntilIdle()
+        assertEquals(listOf(3L, 2L), vm.assets.value.map { it.id })
+        assertTrue("fresh copy of an archived photo", vm.assets.value[1].favorite)
+        Dispatchers.resetMain()
+    }
 }

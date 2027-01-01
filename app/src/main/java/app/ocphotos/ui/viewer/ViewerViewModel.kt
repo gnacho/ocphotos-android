@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -31,10 +31,18 @@ class ViewerViewModel(
     val ready: StateFlow<Boolean> = _ready.asStateFlow()
 
     // The swipe surface: every timeline asset, in the same order as the timeline, or
-    // the given set (the photos of a map place). The initial page is derived from
-    // assetId in the screen.
-    val assets: StateFlow<List<AssetEntity>> = repository.timeline
-        .map { timeline -> if (set == null) timeline else scopedAssets(set, timeline) }
+    // the given set (the list the viewer was opened from). A set takes fresh copies
+    // from every local asset, archived ones included, so a toggle on an archived photo
+    // shows too. The initial page is derived from assetId in the screen.
+    val assets: StateFlow<List<AssetEntity>> = (
+        if (set == null) {
+            repository.timeline
+        } else {
+            combine(repository.timeline, repository.archived) { timeline, archived ->
+                scopedAssets(set, timeline + archived)
+            }
+        }
+        )
         .onEach { _ready.value = true }
         .stateIn(viewModelScope, SharingStarted.Eagerly, set ?: emptyList())
 

@@ -141,6 +141,7 @@
     <!-- Viewer -->
     <string name="viewer_not_found">Photo not found</string>
     <string name="viewer_archive">Archive</string>
+    <string name="viewer_unarchive">Unarchive</string>
     <string name="viewer_tags">Tags</string>
     <string name="viewer_add_to_album">Add to album</string>
     <string name="viewer_download">Download</string>
