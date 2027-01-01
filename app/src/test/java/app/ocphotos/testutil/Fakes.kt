@@ -23,6 +23,7 @@ import app.ocphotos.data.remote.dto.MemoriesResponse
 import app.ocphotos.data.remote.dto.NameBody
 import app.ocphotos.data.remote.dto.OnThisDayResponse
 import app.ocphotos.data.remote.dto.PhotoSettingsDto
+import app.ocphotos.data.remote.dto.PlaceDto
 import app.ocphotos.data.remote.dto.PlacesResponse
 import app.ocphotos.data.remote.dto.RescanResponse
 import app.ocphotos.data.remote.dto.ResolveResponse
@@ -32,7 +33,9 @@ import app.ocphotos.data.remote.dto.StatsResponse
 import app.ocphotos.data.remote.dto.TagDto
 import app.ocphotos.data.remote.dto.TagsResponse
 import app.ocphotos.data.remote.dto.VideoUrlResponse
+import app.ocphotos.data.repo.NoPlacesCache
 import app.ocphotos.data.repo.PhotosRepository
+import app.ocphotos.data.repo.PlacesCache
 import app.ocphotos.data.session.Session
 import app.ocphotos.data.session.SessionStore
 import kotlinx.coroutines.flow.Flow
@@ -208,9 +211,29 @@ class FakePhotosApi : PhotosApi {
 
     override suspend fun calendar(): CalendarResponse = CalendarResponse()
 
-    override suspend fun geo(): GeoResponse = GeoResponse()
+    override suspend fun geo(): GeoResponse {
+        geoCalls++
+        return GeoResponse(geoResult)
+    }
 
-    override suspend fun places(): PlacesResponse = PlacesResponse()
+    var placesResult: List<PlaceDto> = emptyList()
+    var placesError: Throwable? = null
+    var geoResult: List<AssetDto> = emptyList()
+    var geoCalls = 0
+    var placeAssetsResult: List<AssetDto> = emptyList()
+    var placeAssetsErrorStatus: Int? = null
+    val placeAssetsCalls = mutableListOf<Pair<Double, Double>>()
+
+    override suspend fun places(): PlacesResponse {
+        placesError?.let { throw it }
+        return PlacesResponse(placesResult)
+    }
+
+    override suspend fun placeAssets(lat: Double, lon: Double): AssetsResponse {
+        placeAssetsCalls += lat to lon
+        placeAssetsErrorStatus?.let { throw httpError(it) }
+        return AssetsResponse(placeAssetsResult)
+    }
 
     override suspend fun tags(): TagsResponse = TagsResponse(tagsResult)
 
@@ -283,6 +306,7 @@ fun buildRepository(
     assetDao: FakeAssetDao = FakeAssetDao(),
     albumDao: FakeAlbumDao = FakeAlbumDao(),
     sessionStore: FakeSessionStore = FakeSessionStore(),
+    placesCache: PlacesCache = NoPlacesCache,
 ): PhotosRepository {
     val repo = PhotosRepository(
         sessionStore = sessionStore,
@@ -291,6 +315,7 @@ fun buildRepository(
         apiFactory = { api },
         httpClient = OkHttpClient(),
         onCredentialsChange = {},
+        placesCache = placesCache,
     )
     // Bind a session so requireApi() resolves to the fake (mirrors app startup).
     repo.bind(Session("https://test.example.com", "user", "token"))

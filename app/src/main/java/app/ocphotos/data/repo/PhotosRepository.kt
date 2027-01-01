@@ -24,6 +24,7 @@ import app.ocphotos.data.remote.dto.TagDto
 import app.ocphotos.data.session.Session
 import app.ocphotos.data.session.SessionStore
 import app.ocphotos.sync.SyncEngine
+import app.ocphotos.util.Geo
 import app.ocphotos.util.isUnauthorized
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import retrofit2.HttpException
 import java.io.File
 import java.io.IOException
 
@@ -44,10 +46,14 @@ class PhotosRepository(
     private val httpClient: OkHttpClient,
     private val onCredentialsChange: (Credentials?) -> Unit,
     private val onLogout: () -> Unit = {},
+    private val placesCache: PlacesCache = NoPlacesCache,
 ) {
     val session: Flow<Session?> = sessionStore.session
 
     @Volatile private var api: PhotosApi? = null
+
+    // Account the places cache is keyed on: server + user of the bound session.
+    @Volatile private var cacheAccount: String? = null
 
     // Observable on purpose: the timeline paints from Room before the persisted session
     // is restored, and image URLs are built from this origin. Without a StateFlow the
@@ -65,10 +71,12 @@ class PhotosRepository(
         _unauthorized.value = false
         if (session == null) {
             api = null
+            cacheAccount = null
             _serverOrigin.value = null
             onCredentialsChange(null)
         } else {
             api = apiFactory(session)
+            cacheAccount = session.serverUrl.trimEnd('/') + "|" + session.username
             _serverOrigin.value = session.serverUrl.trimEnd('/')
             onCredentialsChange(Credentials(session.username, session.token))
         }
@@ -84,6 +92,7 @@ class PhotosRepository(
         bind(null)
         assetDao.clear()
         albumDao.clear()
+        placesCache.clear()
         onLogout()
     }
 
@@ -200,7 +209,29 @@ class PhotosRepository(
     suspend fun calendar(): CalendarResponse = requireApi().calendar()
 
     // ---- Map ----
-    suspend fun places(): List<PlaceDto> = requireApi().places().places
+    // Places from the last successful places() call of this account, or null.
+    suspend fun cachedPlaces(): List<PlaceDto>? = cacheAccount?.let { placesCache.read(it) }
+
+    suspend fun places(): List<PlaceDto> {
+        val account = cacheAccount
+        val list = requireApi().places().places
+        if (account != null && account == cacheAccount) placesCache.write(account, list)
+        return list
+    }
+
+    // Photos of one place. The server resolves it in SQL; servers older than
+    // ocapps v0.1.18 answer 404 and the 3 MB /geo list is filtered here instead,
+    // which is what the map used to download on every visit.
+    suspend fun placeAssets(place: PlaceDto): List<AssetEntity> = try {
+        requireApi().placeAssets(place.lat, place.lon).assets.map { it.toEntity() }
+    } catch (e: HttpException) {
+        if (e.code() != 404) throw e
+        geo().filter { a ->
+            a.lat != null && a.lon != null &&
+                Geo.round(a.lat) == Geo.round(place.lat) &&
+                Geo.round(a.lon) == Geo.round(place.lon)
+        }
+    }
 
     suspend fun geo(): List<AssetEntity> = requireApi().geo().assets.map { it.toEntity() }
 

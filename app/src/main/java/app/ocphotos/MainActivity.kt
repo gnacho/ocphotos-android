@@ -260,7 +260,9 @@ class MainActivity : ComponentActivity() {
 
         ModalNavigationDrawer(
             drawerState = drawerState,
-            gesturesEnabled = !isViewer,
+            // The drawer's horizontal drag would steal pinch and pan from the map, so on
+            // the map it only opens from the menu button (it can still be swiped closed).
+            gesturesEnabled = !isViewer && (currentRoute != "map" || drawerState.isOpen),
             drawerContent = {
                 val screenWidthDp = LocalConfiguration.current.screenWidthDp
                 ModalDrawerSheet(modifier = Modifier.width(drawerWidthDp(screenWidthDp.toFloat()).dp)) {

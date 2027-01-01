@@ -5,6 +5,7 @@ import androidx.room.Room
 import app.ocphotos.data.local.PhotosDatabase
 import app.ocphotos.data.remote.ApiClient
 import app.ocphotos.data.remote.Credentials
+import app.ocphotos.data.repo.FilePlacesCache
 import app.ocphotos.data.repo.PhotosRepository
 import app.ocphotos.data.session.DataStoreSessionStore
 import app.ocphotos.data.session.SessionStore
@@ -22,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 // Manual DI (no Hilt for the MVP): a single graph owned by the Application.
@@ -79,6 +81,7 @@ class AppContainer(context: Context) {
             imageLoader.memoryCache?.clear()
             imageLoader.diskCache?.clear()
         },
+        placesCache = FilePlacesCache(File(appContext.cacheDir, "places.json")),
     )
 
     // The updater talks to GitHub only: no credentials, no interceptors of the photos API.
