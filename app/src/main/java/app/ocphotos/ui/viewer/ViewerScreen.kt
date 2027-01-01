@@ -71,6 +71,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -309,9 +310,10 @@ fun ViewerScreen(
             stringResource(R.string.viewer_download_failed, it.asText())
         }
         // Failed actions (#90). Resolved when shown, the flow outlives any composition.
+        val resources by rememberUpdatedState(LocalResources.current)
         LaunchedEffect(viewModel) {
             viewModel.messages.collect { message ->
-                val res = context.resources
+                val res = resources
                 val error = message.error
                 val detail = if (error.arg == null) res.getString(error.messageRes) else res.getString(error.messageRes, error.arg)
                 snackbarHostState.showSnackbar(res.getString(message.messageRes, detail))
