@@ -276,6 +276,15 @@ fun ViewerScreen(
         val errorMessage = downloadError?.let {
             stringResource(R.string.viewer_download_failed, it.asText())
         }
+        // Failed actions (#90). Resolved when shown, the flow outlives any composition.
+        LaunchedEffect(viewModel) {
+            viewModel.messages.collect { message ->
+                val res = context.resources
+                val error = message.error
+                val detail = if (error.arg == null) res.getString(error.messageRes) else res.getString(error.messageRes, error.arg)
+                snackbarHostState.showSnackbar(res.getString(message.messageRes, detail))
+            }
+        }
         LaunchedEffect(savedMessage, errorMessage) {
             val message = savedMessage ?: errorMessage
             if (message != null) {

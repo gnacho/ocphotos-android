@@ -148,6 +148,11 @@
     <string name="viewer_info">Info</string>
     <string name="viewer_saved_to">Saved to %1$s</string>
     <string name="viewer_download_failed">Download failed: %1$s</string>
+    <string name="viewer_favorite_failed">Could not update the favorite: %1$s</string>
+    <string name="viewer_archive_failed">Could not archive or unarchive: %1$s</string>
+    <string name="viewer_tag_failed">Could not update the tags: %1$s</string>
+    <string name="viewer_album_failed">Could not add to the album: %1$s</string>
+    <string name="viewer_video_failed">Could not play the video: %1$s</string>
     <string name="viewer_new_tag">New tag</string>
     <string name="info_date">Date</string>
     <string name="info_camera">Camera</string>

@@ -146,6 +146,11 @@
     <string name="viewer_info">Información</string>
     <string name="viewer_saved_to">Guardado en %1$s</string>
     <string name="viewer_download_failed">Error al descargar: %1$s</string>
+    <string name="viewer_favorite_failed">No se pudo cambiar el favorito: %1$s</string>
+    <string name="viewer_archive_failed">No se pudo archivar ni desarchivar: %1$s</string>
+    <string name="viewer_tag_failed">No se pudieron cambiar las etiquetas: %1$s</string>
+    <string name="viewer_album_failed">No se pudo añadir al álbum: %1$s</string>
+    <string name="viewer_video_failed">No se pudo reproducir el vídeo: %1$s</string>
     <string name="viewer_new_tag">Nueva etiqueta</string>
     <string name="info_date">Fecha</string>
     <string name="info_camera">Cámara</string>

@@ -7,6 +7,7 @@ From 0.2.19 on, CI refuses a build whose version has no entry here.
 
 ## Unreleased
 
+- Viewer actions that fail (favourite, archive, tags, add to album, video playback) show a message, and a favourite, archive or tag change that did not reach the server is undone instead of staying on screen (#90).
 - The viewer swipes through the list it was opened from (album, folder, favourites, archive, tag, search, memories, duplicates), archived photos open instead of "Photo not found", archiving the open photo moves to its neighbour, and the button reads "Unarchive" on an archived photo (#89).
 - Opt-in "Camera backup" uploads new phone photos and videos to the OpenCloud personal space over WebDAV, with per-folder rules (choose which phone folders are backed up and, for each, browse the personal space to pick any destination folder or name a new one), plus Wi-Fi only, only while charging and include existing options (#85).
 - The "On this day" cards on the Summary are near-square (5:4) and at most 400dp wide, so an unfolded foldable or tablet shows several side by side instead of one wide banner (#108).
