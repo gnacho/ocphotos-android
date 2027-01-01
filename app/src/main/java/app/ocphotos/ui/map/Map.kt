@@ -167,6 +167,10 @@ class MapViewModel(
     }
 }
 
+// Zoom range the OSM tiles exist for.
+const val MAP_MIN_ZOOM = 3.0
+const val MAP_MAX_ZOOM = 19.0
+
 // Label of a place on the map and in its panel: its name, or the coordinates while
 // the server has not named it yet.
 fun placeLabel(place: PlaceDto): String =
@@ -230,6 +234,12 @@ fun MapScreen(
         MapView(context).apply {
             setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)
+            // Keep zoom inside the range the OSM tiles exist for: beyond 19 osmdroid
+            // only stretches tiles, which reads as a broken pinch.
+            minZoomLevel = MAP_MIN_ZOOM
+            maxZoomLevel = MAP_MAX_ZOOM
+            isTilesScaledToDpi = true
+            zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
         }
     }
     DisposableEffect(Unit) {
