@@ -145,4 +145,19 @@ class CameraBackupPathsTest {
         assertEquals("", CameraBackupPaths.browseStart(listOf("/"), "Camera"))
         assertEquals("", CameraBackupPaths.browseStart(emptyList(), ""))
     }
+
+    @Test
+    fun phoneFolderLabel_namesTheStorageRoot() {
+        assertEquals("Internal storage", CameraBackupPaths.phoneFolderLabel("/", "", "Internal storage"))
+        assertEquals("Internal storage", CameraBackupPaths.phoneFolderLabel("", null, "Internal storage"))
+        // MediaStore may name the root bucket after the volume ("0"); the root label wins.
+        assertEquals("Internal storage", CameraBackupPaths.phoneFolderLabel("/", "0", "Internal storage"))
+    }
+
+    @Test
+    fun phoneFolderLabel_prefersTheBucketNameThenThePath() {
+        assertEquals("Camera", CameraBackupPaths.phoneFolderLabel("DCIM/Camera/", "Camera", "root"))
+        assertEquals("Screenshots", CameraBackupPaths.phoneFolderLabel("Pictures/Screenshots/", " ", "root"))
+        assertEquals("Screenshots", CameraBackupPaths.phoneFolderLabel("Pictures/Screenshots/", null, "root"))
+    }
 }

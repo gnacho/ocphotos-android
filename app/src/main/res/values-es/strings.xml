@@ -119,6 +119,7 @@
     <string name="settings_camera_backup_folders">Carpetas</string>
     <string name="settings_camera_backup_folders_help">Elige qué carpetas del móvil se copian y a dónde va cada una.</string>
     <string name="settings_camera_backup_rule_to">%1$s → %2$s</string>
+    <string name="settings_camera_backup_storage_root">Almacenamiento interno</string>
     <string name="settings_camera_backup_item_count">%1$d elementos</string>
     <string name="settings_camera_backup_no_folders">No se han encontrado carpetas en el móvil.</string>
     <string name="settings_camera_backup_destination_automatic">Automática</string>

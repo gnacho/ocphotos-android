@@ -96,6 +96,19 @@ object CameraBackupPaths {
     }
 
     /**
+     * Name shown for a phone folder: [rootLabel] for the root of the shared storage
+     * (RELATIVE_PATH "/", which has no folder name of its own), else the MediaStore
+     * bucket name, else the last segment of the path.
+     */
+    fun phoneFolderLabel(relativePath: String, bucketName: String?, rootLabel: String): String =
+        if (normaliseSource(relativePath).isEmpty()) {
+            rootLabel
+        } else {
+            bucketName?.takeIf { it.isNotBlank() }
+                ?: relativePath.trim().trim('/').substringAfterLast('/')
+        }
+
+    /**
      * Full remote path for an item, flat inside [destinationFolder]. Path separators in
      * the display name are neutralised so a hostile name cannot escape the folder.
      */
