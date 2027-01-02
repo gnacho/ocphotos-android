@@ -7,6 +7,8 @@ From 0.2.19 on, CI refuses a build whose version has no entry here.
 
 ## Unreleased
 
+- The map shows a photo of each place with how many there are, instead of a coloured circle, and going back from a photo finds the map where it was. The map is drawn by `app.photomap`, which is the same code in Gallery; a weekly check says when the two copies differ.
+
 ## 0.2.29 (2027-01-02)
 
 - The camera backup folder picker names the root of the phone storage "Internal storage" instead of showing an empty row (#120).
