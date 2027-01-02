@@ -7,6 +7,7 @@ From 0.2.19 on, CI refuses a build whose version has no entry here.
 
 ## Unreleased
 
+- The camera backup folder picker names the root of the phone storage "Internal storage" instead of showing an empty row (#120).
 - A failed in-app update install is no longer silent: the update dialog says why Android refused it (for example, an installed build signed with another key, which has to be uninstalled first), with the system's message as detail; a cancelled confirmation is shown as such, and Install can be tapped again (#118).
 
 ## 0.2.28 (2027-01-01)

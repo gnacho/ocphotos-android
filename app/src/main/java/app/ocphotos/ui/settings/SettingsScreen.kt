@@ -497,7 +497,11 @@ private fun BackupFoldersSection(
             rule = rule,
             roots = folders.effectiveRoots,
             ready = ready,
-            label = backupFolderLabel(rule, available),
+            label = backupFolderLabel(
+                rule,
+                available,
+                stringResource(R.string.settings_camera_backup_storage_root),
+            ),
             enabled = enabled,
             onChangeDestination = { onChangeDestination(rule) },
             onRemove = { onRemove(rule.sourcePath) },
@@ -569,10 +573,15 @@ private fun BackupRuleRow(
 }
 
 /** Label of a rule's phone folder: the MediaStore bucket name when known, else the path. */
-private fun backupFolderLabel(rule: CameraBackupRule, available: List<MediaFolder>): String =
-    available.firstOrNull { it.relativePath == rule.sourcePath }?.label
-        ?.takeIf { it.isNotBlank() }
-        ?: rule.sourcePath.trim('/').substringAfterLast('/').ifBlank { rule.sourcePath }
+private fun backupFolderLabel(
+    rule: CameraBackupRule,
+    available: List<MediaFolder>,
+    rootLabel: String,
+): String = CameraBackupPaths.phoneFolderLabel(
+    rule.sourcePath,
+    available.firstOrNull { it.relativePath == rule.sourcePath }?.label,
+    rootLabel,
+)
 
 /** Picks a phone folder (MediaStore bucket) to add to the backup, showing its count. */
 @Composable
@@ -609,7 +618,14 @@ private fun PhoneFolderPickerDialog(
                         Icon(Icons.Outlined.Folder, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(folder.label, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                CameraBackupPaths.phoneFolderLabel(
+                                    folder.relativePath,
+                                    folder.label,
+                                    stringResource(R.string.settings_camera_backup_storage_root),
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
                             Text(
                                 folder.relativePath,
                                 style = MaterialTheme.typography.bodySmall,

@@ -121,6 +121,7 @@
     <string name="settings_camera_backup_folders">Folders</string>
     <string name="settings_camera_backup_folders_help">Choose which phone folders are backed up and where each one goes.</string>
     <string name="settings_camera_backup_rule_to">%1$s → %2$s</string>
+    <string name="settings_camera_backup_storage_root">Internal storage</string>
     <string name="settings_camera_backup_item_count">%1$d items</string>
     <string name="settings_camera_backup_no_folders">No phone folders found.</string>
     <string name="settings_camera_backup_destination_automatic">Automatic</string>
