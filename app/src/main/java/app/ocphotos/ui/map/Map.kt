@@ -36,7 +36,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -65,20 +66,31 @@ import app.ocphotos.data.local.AssetEntity
 import app.ocphotos.data.remote.dto.PlaceDto
 import app.ocphotos.data.repo.PhotosRepository
 import app.ocphotos.ui.components.AssetThumb
+import app.ocphotos.ui.components.LocalRepository
 import app.ocphotos.ui.components.StatusBox
 import app.ocphotos.ui.components.asText
 import app.ocphotos.util.UiError
+import app.photomap.MapPictures
+import app.photomap.MapPoint
+import app.photomap.PhotoClustersOverlay
+import app.photomap.PhotoMapColors
+import app.photomap.awaitSize
+import app.photomap.frame
+import app.photomap.photoMapSaver
+import app.photomap.photoMapView
+import app.photomap.zoomInto
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.BoundingBox
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
 
 // The map no longer downloads /geo (3 MB on a 64k library) up front: that list was only
 // used to find the photos of the tapped place, which the server now resolves per place
@@ -210,10 +222,6 @@ class MapViewModel(
     }
 }
 
-// Zoom range the OSM tiles exist for. 2 fits the whole world on a phone.
-const val MAP_MIN_ZOOM = 2.0
-const val MAP_MAX_ZOOM = 19.0
-
 // Label of a place on the map and in its panel: its name, or the coordinates while
 // the server has not named it yet.
 fun placeLabel(place: PlaceDto): String =
@@ -235,63 +243,78 @@ fun MapScreen(
     val selectedError by viewModel.selectedError.collectAsState()
     val sheetExpanded by viewModel.sheetExpanded.collectAsState()
     val context = LocalContext.current
-    val density = LocalDensity.current.density
-    val pointColor = MaterialTheme.colorScheme.primary.toArgb()
-    val selectedColor = MaterialTheme.colorScheme.tertiary.toArgb()
-    val textColor = MaterialTheme.colorScheme.onPrimary.toArgb()
-    val onSelect by rememberUpdatedState<(PlaceDto) -> Unit>(viewModel::select)
+    val density = LocalDensity.current
+    val repository = LocalRepository.current
+    val colors = MaterialTheme.colorScheme
 
-    val mapView = remember {
-        MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            setMultiTouchControls(true)
-            // Keep zoom inside the range the OSM tiles exist for: beyond 19 osmdroid
-            // only stretches tiles, which reads as a broken pinch.
-            minZoomLevel = MAP_MIN_ZOOM
-            maxZoomLevel = MAP_MAX_ZOOM
-            zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
-        }
-    }
-    DisposableEffect(Unit) {
+    // Saved, so that coming back from the viewer finds the map where it was.
+    val mapView = rememberSaveable(saver = photoMapSaver(context)) { photoMapView(context) }
+    DisposableEffect(mapView) {
         onDispose { mapView.onDetach() }
     }
     // Frame the places once, when the first list arrives (cached or fresh): a later
     // list must not undo the user's panning and zooming.
-    val framed = remember { booleanArrayOf(false) }
-    val overlayHolder = remember { arrayOfNulls<PlaceClustersOverlay>(1) }
+    val framed = rememberSaveable { booleanArrayOf(false) }
+    val points = remember(places) { places.map { MapPoint(it.drawLat, it.drawLon, it.count, it) } }
+    LaunchedEffect(points) {
+        if (points.isEmpty() || framed[0]) return@LaunchedEffect
+        mapView.awaitSize()
+        mapView.frame(points)
+        framed[0] = true
+    }
 
-    // The overlay is rebuilt only when the list changes, not on every recomposition.
-    DisposableEffect(places, pointColor, selectedColor, textColor) {
-        val overlay = PlaceClustersOverlay(places, density, pointColor, selectedColor, textColor) { onSelect(it) }
-        overlay.selected = viewModel.selected.value
-        mapView.overlays.add(overlay)
-        overlayHolder[0] = overlay
-        if (places.isNotEmpty() && !framed[0]) {
-            framed[0] = true
-            val points = places.map { GeoPoint(it.drawLat, it.drawLon) }
-            val frame = {
-                val box = BoundingBox.fromGeoPoints(points)
-                if (box.latitudeSpan < 1e-4 && box.longitudeSpanWithDateLine < 1e-4) {
-                    mapView.controller.setZoom(15.0)
-                    mapView.controller.setCenter(box.centerWithDateLine)
-                } else {
-                    mapView.zoomToBoundingBox(box.increaseByScale(1.3f), false)
-                }
-            }
-            if (mapView.isLayoutOccurred) frame() else mapView.addOnFirstLayoutListener { _, _, _, _, _ -> frame() }
+    val scope = rememberCoroutineScope()
+    val pictures = remember(density, mapView) {
+        MapPictures<Long>(density.density, scope, mapView::invalidate) { assetId, side ->
+            // The address of a thumbnail needs the session, which may not be read yet.
+            repository.serverOrigin.first { it != null }
+            val request = ImageRequest.Builder(context)
+                .data(repository.thumbUrl(assetId))
+                .size(side)
+                .allowHardware(false)
+                .build()
+            SingletonImageLoader.get(context).execute(request).image?.toBitmap()
         }
+    }
+    // The overlay is rebuilt only when the list changes, not on every recomposition.
+    val overlay = remember(points, density, colors, pictures) {
+        PhotoClustersOverlay(
+            points = points,
+            density = density.density,
+            fontScale = density.fontScale,
+            colors = PhotoMapColors(
+                empty = colors.surfaceVariant.toArgb(),
+                selected = colors.primary.toArgb(),
+                label = colors.inverseSurface.toArgb(),
+                labelText = colors.inverseOnSurface.toArgb(),
+            ),
+            // The points of a group come with the biggest place first.
+            picture = { group -> group.points.first().value.coverId.takeIf { it > 0 }?.let { pictures[it] } },
+            isSelected = { group ->
+                val place = viewModel.selected.value
+                place != null && group.points.any { it.value.lat == place.lat && it.value.lon == place.lon }
+            },
+            // The server lists the photos of one place, so a group of several is opened up instead.
+            onSelect = { group ->
+                if (group.points.size == 1 || mapView.zoomLevelDouble >= mapView.maxZoomLevel) {
+                    viewModel.select(group.points.first().value)
+                } else {
+                    mapView.zoomInto(group.points)
+                }
+            },
+        )
+    }
+    DisposableEffect(overlay) {
+        mapView.overlays.add(overlay)
         mapView.invalidate()
         onDispose {
             mapView.overlays.remove(overlay)
             overlay.onDetach(mapView)
-            if (overlayHolder[0] === overlay) overlayHolder[0] = null
-            mapView.invalidate()
         }
     }
     // Keep the highlighted point in step with the panel (closing it, or a new list).
-    LaunchedEffect(selected, places) {
-        val overlay = overlayHolder[0] ?: return@LaunchedEffect
-        overlay.selected = selected
+    LaunchedEffect(selected, overlay) {
+        overlay.selectionChanged()
         mapView.invalidate()
     }
 

@@ -1,6 +1,6 @@
-package app.ocphotos.ui.map
+package app.photomap
 
-import app.ocphotos.ui.map.ClusterZoomGate.Decision
+import app.photomap.ClusterZoomGate.Decision
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

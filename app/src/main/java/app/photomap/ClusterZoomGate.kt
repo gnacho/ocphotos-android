@@ -1,4 +1,4 @@
-package app.ocphotos.ui.map
+package app.photomap
 
 import kotlin.math.abs
 

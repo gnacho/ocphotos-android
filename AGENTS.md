@@ -14,6 +14,8 @@ served by ocapps under `/ocphotos-api/api/`.
 - `docs/audit.md` — feature parity + API contract + gotchas.
 - `docs/mvp-spec.md` — full spec (scope, Room model, sync engine).
 - `app/` — Android module (`app.ocphotos`).
+- `app/src/*/java/app/photomap` - map drawing, the same files as in `gnacho/gallery`.
+  Take every change to both; `scripts/check-photomap.sh gnacho/gallery` compares them.
 
 ## How we work
 - Idiomatic Kotlin, Compose, MVVM (UI + ViewModel + Repository).
